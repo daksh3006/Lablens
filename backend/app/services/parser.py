@@ -11,14 +11,17 @@ from app.services.knowledge_base import normalize_test_key
 _PII_LINE_RE = re.compile(
     r"^\s*(?:patient\s*(?:name|id)|name\b|mrn|uhid|dob|date\b|age\b|sex\b|doctor\b|"
     r"attending\s*dr|account\s*number|mec\.?\s*rec|ns:\s*med|rm/bed|"
-    r"phone|mobile|email|address|referred\s*by|test\s*id|digitally\s*signed|gnu\s*public\s*key|"
-    r"smith,|workplacelabreport|visit:)\b",
+    r"phone|mobile|email|address|referred\s*by|rererred\s*by|sample\s*coll|collection\s*on|"
+    r"reporting\s*date|barcode|lab\s*no|test\s*id|digitally\s*signed|gnu\s*public\s*key|"
+    r"smith,|workplacelabreport|visit:|autov[ií]a|las\s+palmas|spain\b|vadodara|gujarat|india\b|"
+    r"shrenik\s+park|home\s+collection|not\s+for\s+medico|billing\s+software|path\s+lab|dr\.\s)\b",
     re.IGNORECASE,
 )
 _HEADER_NOISE_RE = re.compile(
-    r"^(?:test\s*name|test\b|investigation|parameter|analyte|result|value|unit|units|"
-    r"reference|bio\.?\s*ref|normal\s*(?:range|values)|complete\s+blood\s+count|"
-    r"laboratory\s+report|final\s+report|chemistry\b|coronary\s+risk\s+profile|"
+    r"^(?:test\s*name|test\b|investigation|parameter|analyte|result|value|observed\s*values?|unit|units|"
+    r"reference|bio\.?\s*ref|normal\s*(?:range|values)|complete\s+blood\s+count|complete\s+haemogram|"
+    r"laboratory\s+report|pathology\s+lab\s+report|final\s+report|chemistry\b|hematology\b|coronary\s+risk\s+profile|"
+    r"erythrocytes\s+count|leucocytes\s+count|platelets\s+count|rbc\s+morphology|wbc\s+morphology|platelets\s+morphology|"
     r"comments?\b|female\s+ratio|male\s+ratio|page\s*:?\s*\d+|=\d+=)\b",
     re.IGNORECASE,
 )
@@ -29,11 +32,13 @@ _RANGE_PATTERN = (
     r"(?:<=|<|>=|>|up\s*to)\s*\d+(?:\.\d+)?)"
 )
 
+_UNIT_TOKEN = r"(?:10\^\d+\s*)?[a-zA-Z%µμ/\^\d.]+(?:\s*/[a-zA-Zµμ.\d]+)?"
+
 # Unified single-line row pattern: <Name> <Value>[H|L] [<Unit>] <Range> [=1=]
 _ROW_FLAG_UNIT_RANGE_RE = re.compile(
     rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
     rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s+"
-    rf"(?:(?P<unit>[a-zA-Z%µμ/\^\d][a-zA-Z0-9%µμ/\^*\.\-]*)\s+)?"
+    rf"(?:(?P<unit>{_UNIT_TOKEN})\s+)?"
     rf"(?P<range>{_RANGE_PATTERN})\s*(?:=\d=)?\s*$",
     re.IGNORECASE,
 )
@@ -43,7 +48,7 @@ _NAME_VAL_RANGE_UNIT_RE = re.compile(
     rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
     rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s+"
     rf"(?P<range>{_RANGE_PATTERN})"
-    rf"(?:\s+(?P<unit>[a-zA-Z%µμ/\^\d][a-zA-Z0-9%µμ/\^*\s.\-]*))?$",
+    rf"(?:\s+(?P<unit>{_UNIT_TOKEN}))?$",
     re.IGNORECASE,
 )
 
@@ -51,16 +56,16 @@ _NAME_VAL_RANGE_UNIT_RE = re.compile(
 _NAME_VAL_UNIT_RANGE_RE = re.compile(
     rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
     rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s*"
-    rf"(?P<unit>[a-zA-Z%µμ/\^\d]+(?:/[a-zA-Z\d]+)?)?\s+"
+    rf"(?P<unit>{_UNIT_TOKEN})?\s+"
     rf"(?P<range>{_RANGE_PATTERN}.*)$",
     re.IGNORECASE,
 )
 
 # Colon format: <Name>: <Value>[H|L] <Unit> (<Range>)
 _COLON_LINE_RE = re.compile(
-    r"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{1,55}?)\s*:\s*"
-    r"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{1,2})?\s*"
-    r"(?P<unit>[a-zA-Z%µμ/\^\d]+(?:/[a-zA-Z\d]+)?)?\s*"
+    rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s*:\s*"
+    rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s*"
+    rf"(?P<unit>{_UNIT_TOKEN})?\s*"
     r"(?:\((?:ref(?:erence)?\s*(?:range)?\s*:?)?\s*(?P<range>[^)]+)\))?$",
     re.IGNORECASE,
 )
@@ -74,10 +79,14 @@ _NO_RANGE_ROW_RE = re.compile(
 )
 
 _UNITS_HINT_RE = re.compile(
-    r"^(?:g/dl|g/l|mg/dl|mg/l|mmol/l|umol/l|µmol/l|μmol/l|u/l|iu/l|iu/ml|miu/l|uiu/ml|k/ul|10\^3/ul|10\^6/ul|cells/ul|/cumm|%|fl|pg|meq/l|ng/ml|ng/dl|pg/ml|pg/dl|pmol/l|nmol/l|mm/hr|mosm/kg|ml/min.*)$",
+    r"^(?:g/dl|g/l|mg/dl|mg/l|mmol/l|umol/l|µmol/l|μmol/l|u/l|iu/l|iu/ml|miu/l|uiu/ml|"
+    r"k/ul|10\^3/[uµμ]l|10\^6/[uµμ]l|10\^9/l|10\^3cells/[uµμ]l|10\^3\s*cells/[uµμ]l|"
+    r"cells/ul|/cumm|/cu\.?mm|%|fl|pg|meq/l|ng/ml|ng/dl|pg/ml|pg/dl|pmol/l|nmol/l|"
+    r"mm/hr|mosm/kg|ml/min.*)$",
     re.IGNORECASE,
 )
-_OCR_EXP_UNIT_RE = re.compile(r"\b10%\s*([36])/uL\b", re.IGNORECASE)
+_OCR_EXP_UNIT_RE = re.compile(r"\b10\s*%\s*([36])\s*f?\s*/?\s*uL\b", re.IGNORECASE)
+_OCR_SPACED_EXP_UNIT_RE = re.compile(r"\b(10\^\d+)\s+(/[\wµμ.]+)\b", re.IGNORECASE)
 
 
 _UNIT_CASE_MAP: dict[str, str] = {
@@ -93,8 +102,14 @@ _UNIT_CASE_MAP: dict[str, str] = {
     "k/ul": "K/uL",
     "10^3/ul": "10^3/uL",
     "10^6/ul": "10^6/uL",
+    "10^6/µl": "10^6/µL",
+    "10^6/μl": "10^6/µL",
+    "10^9/l": "10^9/L",
+    "10^3cells/ul": "10^3 cells/uL",
+    "10^3 cells/ul": "10^3 cells/uL",
     "cells/ul": "cells/uL",
     "/cumm": "/cumm",
+    "/cu.mm": "/cu.mm",
     "%": "%",
     "fl": "fL",
     "pg": "pg",
@@ -111,7 +126,7 @@ def _normalize_unit_casing(unit: str | None) -> str | None:
     """Restore canonical clinical unit casing (e.g., MG/DL -> mg/dL, FL -> fL)."""
     if not unit:
         return None
-    cleaned = unit.strip()
+    cleaned = re.sub(r"\s*/", "/", unit.strip())
     if not cleaned:
         return None
     return _UNIT_CASE_MAP.get(cleaned.lower(), cleaned)
@@ -119,7 +134,9 @@ def _normalize_unit_casing(unit: str | None) -> str | None:
 
 def _clean_ocr_line(line: str) -> str:
     """Fix common deterministic OCR punctuation artifacts in lab lines."""
-    return _OCR_EXP_UNIT_RE.sub(r"10^\1/uL", line.strip())
+    s = _OCR_EXP_UNIT_RE.sub(r"10^\1/uL", line.strip())
+    s = _OCR_SPACED_EXP_UNIT_RE.sub(r"\1\2", s)
+    return s
 
 
 def redact_pii_lines(raw_text: str) -> str:
@@ -133,14 +150,33 @@ def redact_pii_lines(raw_text: str) -> str:
 
 
 def _match_curated_test(
-    raw_name: str, alias_index: dict[str, CuratedTestInfo]
+    raw_name: str,
+    alias_index: dict[str, CuratedTestInfo],
+    unit: str | None = None,
 ) -> CuratedTestInfo | None:
     norm = normalize_test_key(raw_name)
-    if norm in alias_index:
+    norm_unit = (unit or "").strip().lower()
+    # Guru Pathology Lab prints MCHC as "Mean Corpuscular Hemoglobin" with unit g/dL (range ~29-34.5)
+    if norm == "mean corpuscular hemoglobin" and norm_unit in {"g/dl", "g/l"}:
+        mchc = alias_index.get("mchc")
+        if mchc:
+            return mchc
+
+    is_abs_name = any(tok in norm.split() for tok in ("absolute", "abs")) or " abs" in norm
+    is_pct_name = (" pct" in norm) or ("percentage" in norm.split()) or ("percent" in norm.split())
+
+    def _compatible(info: CuratedTestInfo) -> bool:
+        if is_abs_name and info.test_id.endswith("_pct"):
+            return False
+        if is_pct_name and info.test_id.endswith("_abs"):
+            return False
+        return True
+
+    if norm in alias_index and _compatible(alias_index[norm]):
         return alias_index[norm]
     # Word-boundary fallback only (never raw substring, so 'vldl chol' cannot match 'ldl c')
     for alias, info in sorted(alias_index.items(), key=lambda kv: len(kv[0]), reverse=True):
-        if len(alias) >= 4 and re.search(rf"(?:^|\s){re.escape(alias)}(?:\s|$)", norm):
+        if len(alias) >= 4 and _compatible(info) and re.search(rf"(?:^|\s){re.escape(alias)}(?:\s|$)", norm):
             return info
     return None
 
@@ -157,7 +193,7 @@ def _build_biomarker(
 ) -> ParsedBiomarker:
     ref = parse_reference_range(raw_range)
     norm_unit = _normalize_unit_casing(unit)
-    curated = _match_curated_test(name, alias_index)
+    curated = _match_curated_test(name, alias_index, unit=norm_unit)
     computed_flag, pos = compute_deterministic_flag(value, ref)
     needs_verify, verify_reason = check_biomarker_sanity(
         curated.test_id if curated else None,
@@ -252,7 +288,7 @@ def _parse_pipe_row(
 
 
 _CANDIDATE_ROW_RE = re.compile(
-    r"^[A-Za-z][A-Za-z0-9\s/(),.\-%#]{1,55}?\s+-?\d+(?:\.\d+)?[HL]{0,2}(?:\s|$|\|)"
+    r"^[A-Za-z][^|\n]{1,55}?(?:\s*\|\s*|\s+)-?\d+(?:\.\d+)?[HL]{0,2}(?:\s|$|\|)"
 )
 
 
@@ -273,9 +309,11 @@ def count_candidate_lab_rows(cleaned_text: str) -> int:
             continue
         if _HEADER_NOISE_RE.match(line) or _PII_LINE_RE.match(line):
             continue
-        if re.search(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}\b", line):
+        if re.search(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b|\b\d{1,2}:\d{2}\b", line):
             continue
-        if _CANDIDATE_ROW_RE.match(line):
+        if _CANDIDATE_ROW_RE.match(line) and (
+            "|" in line or re.search(_RANGE_PATTERN, line, re.IGNORECASE)
+        ):
             count += 1
     return count
 
@@ -470,7 +508,10 @@ def parse_lab_report(
                 )
 
         if item:
-            dedup_key = normalize_test_key(item.display_name)
+            dedup_key = (
+                item.matched_test_id
+                or f"{normalize_test_key(item.display_name)}|{normalize_test_key(item.unit or '')}"
+            )
             if dedup_key not in seen_names:
                 seen_names.add(dedup_key)
                 section_map[id(item)] = current_section

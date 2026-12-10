@@ -209,11 +209,17 @@ def _find_tesseract_cmd() -> str | None:
 
 
 def _preprocess_for_ocr(img):
-    """Correct EXIF orientation, upscale small screenshots, cap size for fast low-RAM Tesseract."""
-    from PIL import Image, ImageOps
+    """Correct EXIF orientation, keep colored text (like orange) crisp, upscale small screenshots."""
+    from PIL import Image, ImageChops, ImageOps
 
     oriented = ImageOps.exif_transpose(img)
-    gray = oriented.convert("L")
+    if oriented.mode in ("RGB", "RGBA"):
+        rgb = oriented.convert("RGB")
+        r, g, b = rgb.split()
+        # Minimum channel keeps orange/red/blue text as dark as black text against white
+        gray = ImageChops.darker(ImageChops.darker(r, g), b)
+    else:
+        gray = oriented.convert("L")
     scale = max(1, min(3, round(1600 / max(1, gray.width))))
     if scale > 1:
         gray = gray.resize(
@@ -259,7 +265,8 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         "CRITICAL RULES:\n"
         "- Each string in 'lines' MUST be ONE complete horizontal line exactly as printed left-to-right "
         "(e.g., \"SODIUM 134L MMOL/L 136-146\", \"B/C RATIO 21H 6-20\", \"VLDL CHOL 12 MG/DL <40\", \"RISK RATIO 3.21\").\n"
-        "- Keep glued flags like 134L, 4.9H, 3.0L attached to the number.\n"
+        "- Keep glued flags like 134L, 4.9H, 3.0L attached to the number, and keep negative signs like -23.5.\n"
+        "- Include EVERY numeric test row on the page (even over faint watermarks, and both percentage and Absolute Count rows or rows with similar names in different units).\n"
         "- NEVER borrow a unit or reference range from another row when a column is blank on that line.\n"
         "- Ignore footnote markers like '=1=' and ignore any 'COMMENTS' / 'FEMALE RATIO / MALE RATIO' tables at the bottom.\n"
         "- Omit patient name, patient ID, DOB, age, sex, doctor name, and hospital header."

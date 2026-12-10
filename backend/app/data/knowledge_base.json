@@ -13,7 +13,7 @@
   {
     "test_id": "wbc",
     "display_name": "White Blood Cell Count (WBC)",
-    "aliases": ["wbc", "white blood cell", "white blood cells", "total leukocyte count", "tlc", "leukocytes"],
+    "aliases": ["wbc", "white blood cell", "white blood cells", "total leukocyte count", "total leucocytes count", "total leucocyte count", "tlc", "leukocytes"],
     "panel": "Complete Blood Count (CBC)",
     "what_it_measures": "Counts the immune system cells circulating in your blood that help defend your body against infections and inflammation.",
     "why_ordered": "Used in routine checkups or when evaluating immune response, fever, or infection.",
@@ -24,7 +24,7 @@
   {
     "test_id": "rbc",
     "display_name": "Red Blood Cell Count (RBC)",
-    "aliases": ["rbc", "red blood cell", "red blood cells", "erythrocyte count"],
+    "aliases": ["rbc", "red blood cell", "red blood cells", "total red blood cell", "total red blood cell rbc", "erythrocyte count"],
     "panel": "Complete Blood Count (CBC)",
     "what_it_measures": "Measures the number of red blood cells per volume of blood; these cells carry oxygen using hemoglobin.",
     "why_ordered": "Evaluates overall blood cell production alongside hemoglobin and hematocrit.",
@@ -46,7 +46,7 @@
   {
     "test_id": "hematocrit",
     "display_name": "Hematocrit (HCT)",
-    "aliases": ["hematocrit", "haematocrit", "hct", "pcv", "packed cell volume"],
+    "aliases": ["hematocrit", "haematocrit", "hct", "pcv", "packed cell volume", "packed cell volum", "packed cell volum hct", "packed cell volume hct"],
     "panel": "Complete Blood Count (CBC)",
     "what_it_measures": "Measures the percentage of your total blood volume made up of red blood cells.",
     "why_ordered": "Measures the percentage of blood volume made up of red blood cells.",
@@ -299,7 +299,7 @@
   {
     "test_id": "neutrophils_pct",
     "display_name": "Neutrophils (NEU%)",
-    "aliases": ["neu%", "neutrophils%", "neutrophils %", "neutrophils", "neut%", "granulocytes %"],
+    "aliases": ["neu%", "neutrophils%", "neutrophils %", "neutrophils", "neut%", "granulocytes %", "neutrophil percentage", "neutrophils percentage"],
     "panel": "WBC Differential",
     "what_it_measures": "Shows the percentage of your white blood cells that are neutrophils—first-responder immune cells.",
     "why_ordered": "Part of a WBC differential to understand the proportions of different white blood cell types.",
@@ -310,7 +310,7 @@
   {
     "test_id": "lymphocytes_pct",
     "display_name": "Lymphocytes (LYM%)",
-    "aliases": ["lym%", "lymphocytes%", "lymphocytes %", "lymphocytes", "lymph%"],
+    "aliases": ["lym%", "lymphocytes%", "lymphocytes %", "lymphocytes", "lymph%", "lymphocyte percentage", "lymphocytes percentage"],
     "panel": "WBC Differential",
     "what_it_measures": "Shows the percentage of your white blood cells that are lymphocytes, which support targeted immune responses.",
     "why_ordered": "Reviewed as part of a standard white blood cell differential.",
@@ -321,7 +321,7 @@
   {
     "test_id": "monocytes_pct",
     "display_name": "Monocytes (MON%)",
-    "aliases": ["mon%", "monocytes%", "monocytes %", "monocytes", "mono%"],
+    "aliases": ["mon%", "monocytes%", "monocytes %", "monocytes", "mono%", "monocyte percentage", "monocytes percentage"],
     "panel": "WBC Differential",
     "what_it_measures": "Shows the percentage of white blood cells that are monocytes, which help clear cellular debris and support immunity.",
     "why_ordered": "Included in a routine white blood cell differential.",
@@ -332,7 +332,7 @@
   {
     "test_id": "eosinophils_pct",
     "display_name": "Eosinophils (EOS%)",
-    "aliases": ["eos%", "eosinophils%", "eosinophils %", "eosinophils"],
+    "aliases": ["eos%", "eosinophils%", "eosinophils %", "eosinophils", "eosinophil percentage", "eosinophils percentage"],
     "panel": "WBC Differential",
     "what_it_measures": "Shows the percentage of white blood cells that are eosinophils, involved in allergic and tissue responses.",
     "why_ordered": "Included in a standard white blood cell differential.",
@@ -343,7 +343,7 @@
   {
     "test_id": "basophils_pct",
     "display_name": "Basophils (BAS%)",
-    "aliases": ["bas%", "basophils%", "basophils %", "basophils", "baso%"],
+    "aliases": ["bas%", "basophils%", "basophils %", "basophils", "baso%", "basophil percentage", "basophils percentage"],
     "panel": "WBC Differential",
     "what_it_measures": "Shows the percentage of white blood cells that are basophils, the least common white blood cell type involved in inflammatory signaling.",
     "why_ordered": "Included in a complete white blood cell differential.",
@@ -354,7 +354,7 @@
   {
     "test_id": "lymphocytes_abs",
     "display_name": "Absolute Lymphocytes (LYM#)",
-    "aliases": ["lym#", "absolute lymphocytes", "lymph#"],
+    "aliases": ["lym#", "absolute lymphocytes", "lymph#", "lymphocyte absolute count", "lymphocytes absolute count"],
     "panel": "WBC Differential",
     "what_it_measures": "Measures the actual count (rather than percentage) of lymphocytes circulating per volume of blood.",
     "why_ordered": "Evaluated alongside LYM% and total WBC count for a clearer immune snapshot.",
@@ -365,7 +365,7 @@
   {
     "test_id": "granulocytes_abs",
     "display_name": "Absolute Granulocytes (GRA#)",
-    "aliases": ["gra#", "gran#", "anc", "absolute neutrophils", "absolute granulocytes"],
+    "aliases": ["gra#", "gran#", "absolute granulocytes"],
     "panel": "WBC Differential",
     "what_it_measures": "Measures the actual count of granulocytes (mostly neutrophils) circulating per volume of blood.",
     "why_ordered": "Reviewed together with total WBC count and percentage differentials.",
@@ -545,6 +545,83 @@
     "panel": "Lipid Panel",
     "what_it_measures": "Calculates the ratio of total cholesterol to HDL cholesterol from your lipid panel.",
     "why_ordered": "Used alongside individual cholesterol numbers when clinicians review overall lipid balance.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "neutrophils_abs",
+    "display_name": "Absolute Neutrophils (NEU#)",
+    "aliases": ["neu#", "anc", "absolute neutrophils", "neutrophil absolute count", "neutrophils absolute count"],
+    "panel": "WBC Differential",
+    "what_it_measures": "Measures the actual count of neutrophils circulating per volume of blood.",
+    "why_ordered": "Reviewed alongside neutrophil percentage and total white blood cell count.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "eosinophils_abs",
+    "display_name": "Absolute Eosinophils (EOS#)",
+    "aliases": ["eos#", "absolute eosinophils", "eosinophils absolute count", "eosinophil absolute count", "eos abs"],
+    "panel": "WBC Differential",
+    "what_it_measures": "Measures the actual count of eosinophils circulating per volume of blood.",
+    "why_ordered": "Reviewed alongside eosinophil percentage and total white blood cell count.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "monocytes_abs",
+    "display_name": "Absolute Monocytes (MON#)",
+    "aliases": ["mon#", "absolute monocytes", "monocytes absolute count", "monocyte absolute count", "mon abs"],
+    "panel": "WBC Differential",
+    "what_it_measures": "Measures the actual count of monocytes circulating per volume of blood.",
+    "why_ordered": "Reviewed alongside monocyte percentage and total white blood cell count.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "basophils_abs",
+    "display_name": "Absolute Basophils (BAS#)",
+    "aliases": ["bas#", "absolute basophils", "basophils absolute count", "basophil absolute count", "bas abs"],
+    "panel": "WBC Differential",
+    "what_it_measures": "Measures the actual count of basophils circulating per volume of blood.",
+    "why_ordered": "Reviewed alongside basophil percentage and total white blood cell count.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "mpv",
+    "display_name": "Mean Platelet Volume (MPV)",
+    "aliases": ["mpv", "mean platelet volume"],
+    "panel": "Complete Blood Count (CBC)",
+    "what_it_measures": "Measures the average size of your platelets in femtoliters (fL).",
+    "why_ordered": "Reported as part of automated platelet indices in a complete blood count.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "pdw",
+    "display_name": "Platelet Distribution Width (PDW)",
+    "aliases": ["pdw", "platelet distribution width"],
+    "panel": "Complete Blood Count (CBC)",
+    "what_it_measures": "Measures variation in platelet size across your blood sample.",
+    "why_ordered": "Reported alongside platelet count and MPV in a complete blood count.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "plateletcrit",
+    "display_name": "Plateletcrit (PCT)",
+    "aliases": ["pct", "plateletcrit", "plateletcrit pct"],
+    "panel": "Complete Blood Count (CBC)",
+    "what_it_measures": "Measures the percentage of blood volume occupied by platelets.",
+    "why_ordered": "Included with platelet count and MPV in automated complete blood counts.",
     "review_status": "pending_clinician_review",
     "reviewed_by": null,
     "reviewed_at": null

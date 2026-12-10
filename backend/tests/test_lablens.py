@@ -342,3 +342,59 @@ def test_section_shift_magnesium_and_dual_merge_and_summary():
     assert m_by_id["rbc"].flag == "below"
     assert m_by_id["rbc"].unit == "10^6/uL"
     assert m_by_id["glucose"].flag == "verify"
+
+
+def test_guru_pathology_haemogram_23_rows_and_units():
+    """Verify Guru Pathology Lab 23-row haemogram parses all units, negative numbers, MCHC, and abs counts."""
+    from app.services.parser import count_candidate_lab_rows
+
+    _, alias_index = load_knowledge_base()
+    raw = (
+        "Name of Patient : Mr. Ramesh Mehta\n"
+        "A-12, Shrenik Park, Akota, Vadodara, Gujarat, India.\n"
+        "HEMATOLOGY\n"
+        "COMPLETE HAEMOGRAM TEST\n"
+        "Hemoglobin 15 g/dL 13-18\n"
+        "Total Red Blood Cell (RBC) 5.5 10^6 /µL 4.0-5.40\n"
+        "Packed Cell Volum (HCT) 32 % 33-57\n"
+        "Mean Corpuscular Volume (MCV) 58.18 fL 80-96\n"
+        "Mean Corpuscular Hemoglobin (MCH) 27.27 fL 27.5-33.2\n"
+        "Mean Corpuscular Hemoglobin 46.88 g/dL 29.4-34.5\n"
+        "Red Cell Distribution Width (RDW-CV) 14 % 12-15\n"
+        "Total Leucocytes Count 10500 10^9 /L 4000-11000\n"
+        "Neutrophil Percentage 65.3 % 40-75\n"
+        "Lymphocyte Percentage 55.2 % 16-44\n"
+        "Eosinophils Percentage 3 % 0-7\n"
+        "Monocytes Percentage -23.5 % 2-10\n"
+        "Basophils Percentage 1 % 0-1\n"
+        "Neutrophil - Absolute Count 6856.5 /cu.mm 2000-7000\n"
+        "Lymphocyte - Absolute Count 5796 /cu.mm 1800-4200\n"
+        "Eosinophils - Absolute Count 315 /cu.mm 20-500\n"
+        "Monocytes - Absolute Count -2467.5 /cu.mm 200-1000\n"
+        "Basophils - Absolute Count 105 10^3cells/uL 0-0.2\n"
+        "Platelet Count 4.5 10^6 /µL 1.5-4.5\n"
+        "Mean Platelet Volume (MPV) 6 fL 6-12\n"
+        "Blood Morphology 12.4 % 15.5-18.3\n"
+        "Platelet Distribution Width (PDW) 18 % 15.5-18.3\n"
+        "Plateletcrit (PCT) 0.32 % 0.12 - 0.37\n"
+        "RBC Morphology Hypo++, Micro++, Aniso+\n"
+    )
+    cleaned = redact_pii_lines(raw)
+    items = parse_lab_report(cleaned, alias_index)
+    assert len(items) == 23
+    assert count_candidate_lab_rows(cleaned) == 23
+
+    by_id = {item.matched_test_id: item for item in items}
+    assert by_id["rbc"].unit == "10^6/µL" and by_id["rbc"].flag == "above"
+    assert by_id["mch"].value == 27.27 and by_id["mch"].flag == "below"
+    assert by_id["mchc"].value == 46.88 and by_id["mchc"].flag == "above"
+    assert by_id["wbc"].unit == "10^9/L" and by_id["wbc"].flag == "within"
+    assert by_id["neutrophils_abs"].unit == "/cu.mm"
+    assert by_id["eosinophils_abs"].value == 315.0 and by_id["eosinophils_abs"].flag == "within"
+    assert by_id["monocytes_abs"].value == -2467.5 and by_id["monocytes_abs"].flag == "below"
+    assert by_id["basophils_abs"].value == 105.0 and by_id["basophils_abs"].flag == "above"
+    assert by_id["basophils_abs"].unit == "10^3 cells/uL"
+    assert by_id["monocytes_pct"].value == -23.5 and by_id["monocytes_pct"].flag == "below"
+    assert by_id["mpv"].flag == "within"
+    assert by_id["pdw"].flag == "within"
+    assert by_id["plateletcrit"].flag == "within"
