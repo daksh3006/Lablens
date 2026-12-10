@@ -23,12 +23,65 @@ class OCRResult:
     page_count: int
 
 
+def _group_tokens_into_rows(
+    tokens: list[tuple[float, float, float, str]],
+    y_tol: float,
+    gap_threshold: float,
+) -> list[str]:
+    """Group positioned OCR/PDF tokens into pipe-delimited horizontal rows."""
+    if not tokens:
+        return []
+
+    ordered = sorted(tokens, key=lambda t: (t[2], t[0]))
+    rows: list[list[tuple[float, float, float, str]]] = []
+    row_ys: list[float] = []
+
+    for tok in ordered:
+        if rows and abs(tok[2] - row_ys[-1]) <= y_tol:
+            rows[-1].append(tok)
+            row_ys[-1] = sum(t[2] for t in rows[-1]) / len(rows[-1])
+        else:
+            rows.append([tok])
+            row_ys.append(tok[2])
+
+    lines: list[str] = []
+    for row in rows:
+        row.sort(key=lambda t: t[0])
+        cells: list[list[str]] = [[row[0][3]]]
+        prev_x1 = row[0][1]
+        for x0, x1, _yc, txt in row[1:]:
+            if x0 - prev_x1 > gap_threshold:
+                cells.append([txt])
+            else:
+                cells[-1].append(txt)
+            prev_x1 = max(prev_x1, x1)
+        rendered = " | ".join(" ".join(c).strip() for c in cells if any(c))
+        if rendered:
+            lines.append(rendered)
+    return lines
+
+
 def _extract_digital_pdf(file_bytes: bytes) -> tuple[str, int]:
-    """Extract tables and text from a digital PDF using pdfplumber."""
+    """Extract row-aligned text from a digital PDF using pdfplumber word coordinates."""
     lines: list[str] = []
     with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
         page_count = len(pdf.pages)
         for page in pdf.pages:
+            words = page.extract_words(keep_blank_chars=False, use_text_flow=False) or []
+            if words:
+                tokens = [
+                    (
+                        float(w["x0"]),
+                        float(w["x1"]),
+                        (float(w["top"]) + float(w["bottom"])) / 2.0,
+                        str(w["text"]).strip(),
+                    )
+                    for w in words
+                    if str(w.get("text", "")).strip()
+                ]
+                lines.extend(_group_tokens_into_rows(tokens, y_tol=4.5, gap_threshold=14.0))
+                continue
+
             tables = page.extract_tables() or []
             for table in tables:
                 for row in table:
@@ -191,7 +244,8 @@ def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
 
 
 def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings) -> str:
-    """Use Groq Vision strictly for verbatim lab table transcription (never range flagging)."""
+    """Use Groq Vision strictly for row-by-row JSON lab transcription (never range flagging)."""
+    import json
     from groq import Groq
 
     client = Groq(
@@ -199,12 +253,13 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         timeout=settings.groq_timeout_seconds,
     )
     prompt = (
-        "Transcribe ONLY the laboratory test rows from this image verbatim.\n"
-        "Output one row per line in the exact format:\n"
-        "Test Name | Result | Normal Range | Units\n"
-        "Rules:\n"
-        "- Include EVERY test row on the page.\n"
-        "- Copy test names, numbers, decimal points, ranges, and units exactly as printed.\n"
+        "Extract ONLY the laboratory test rows from this image strictly row by row.\n"
+        "Return strict JSON: "
+        '{"rows": [{"test_name": string, "result": string, "unit": string, "reference_range": string}]}.\n'
+        "CRITICAL ALIGNMENT RULES:\n"
+        "- Read strictly across ONE printed horizontal line at a time.\n"
+        "- NEVER shift or borrow a unit or reference range from a row above or below. If a cell is blank on that row, use \"\".\n"
+        "- Copy test names, numbers, decimal points, ranges, and unit casing (e.g. mg/dL, U/L, g/dL) verbatim.\n"
         "- Omit patient name, patient ID, DOB, age, sex, doctor name, and hospital header.\n"
         "- Do NOT add any commentary, interpretation, or high/low labels."
     )
@@ -216,7 +271,8 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         resp = client.chat.completions.create(
             model=settings.groq_vision_model,
             temperature=0.0,
-            max_tokens=1800,
+            max_tokens=2400,
+            response_format={"type": "json_object"},
             messages=[
                 {
                     "role": "user",
@@ -232,13 +288,36 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         )
         content = (resp.choices[0].message.content or "").strip()
         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
-        if content:
-            pages.append(content)
+        if not content:
+            continue
+        try:
+            data = json.loads(content)
+            rows = data.get("rows") if isinstance(data, dict) else None
+            if isinstance(rows, list):
+                row_lines = []
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    parts = [
+                        str(row.get("test_name") or "").strip(),
+                        str(row.get("result") or "").strip(),
+                        str(row.get("unit") or "").strip(),
+                        str(row.get("reference_range") or "").strip(),
+                    ]
+                    cleaned = [p for p in parts if p]
+                    if len(cleaned) >= 2:
+                        row_lines.append(" | ".join(cleaned))
+                if row_lines:
+                    pages.append("\n".join(row_lines))
+                    continue
+        except Exception:
+            pass
+        pages.append(content)
     return "\n".join(pages).strip()
 
 
 def _extract_with_tesseract(image_bytes_list: list[bytes]) -> str:
-    """Use local Tesseract OCR with upscaling/contrast preprocessing."""
+    """Use local Tesseract OCR with coordinate-grouped row alignment."""
     tesseract_cmd = _find_tesseract_cmd()
     if not tesseract_cmd:
         raise OCRUnavailableError(
@@ -246,6 +325,7 @@ def _extract_with_tesseract(image_bytes_list: list[bytes]) -> str:
         )
     import pytesseract
     from PIL import Image
+    from pytesseract import Output
 
     pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
     os.environ.setdefault("OMP_THREAD_LIMIT", "1")
@@ -253,8 +333,37 @@ def _extract_with_tesseract(image_bytes_list: list[bytes]) -> str:
     for img_bytes in image_bytes_list:
         img = Image.open(io.BytesIO(img_bytes))
         processed = _preprocess_for_ocr(img)
-        texts.append(pytesseract.image_to_string(processed, config="--oem 1 --psm 6"))
-    return "\n".join(texts).strip()
+        data = pytesseract.image_to_data(
+            processed, config="--oem 1 --psm 6", output_type=Output.DICT
+        )
+        tokens: list[tuple[float, float, float, str]] = []
+        heights: list[float] = []
+        n = len(data.get("text", []))
+        for i in range(n):
+            txt = str(data["text"][i] or "").strip()
+            if not txt:
+                continue
+            x0 = float(data["left"][i])
+            w = float(data["width"][i])
+            top = float(data["top"][i])
+            h = float(data["height"][i])
+            if w <= 0 or h <= 0:
+                continue
+            tokens.append((x0, x0 + w, top + h / 2.0, txt))
+            heights.append(h)
+
+        if tokens:
+            heights.sort()
+            median_h = heights[len(heights) // 2]
+            row_lines = _group_tokens_into_rows(
+                tokens,
+                y_tol=max(8.0, median_h * 0.6),
+                gap_threshold=max(18.0, median_h * 1.35),
+            )
+            texts.append("\n".join(row_lines))
+        else:
+            texts.append(pytesseract.image_to_string(processed, config="--oem 1 --psm 6"))
+    return "\n".join(t for t in texts if t).strip()
 
 
 def _select_ocr_provider(settings: Settings) -> str:

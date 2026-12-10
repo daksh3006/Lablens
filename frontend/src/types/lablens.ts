@@ -1,4 +1,4 @@
-export type FlagStatus = "within" | "below" | "above" | "unknown";
+export type FlagStatus = "within" | "below" | "above" | "unknown" | "verify";
 export type ReviewStatus = "clinician_reviewed" | "pending_clinician_review";
 export type LanguageCode = "en" | "hi" | "gu" | "es" | "fr";
 
@@ -38,6 +38,9 @@ export interface ParsedBiomarker {
   reference_range: ReferenceRange;
   flag: FlagStatus;
   range_position: number | null;
+  raw_line?: string | null;
+  needs_verification?: boolean;
+  verification_reason?: string | null;
   curated_info: CuratedTestInfo | null;
   localized_what_it_measures?: string | null;
   localized_why_ordered?: string | null;
@@ -66,6 +69,7 @@ export interface ReportAnalysisResponse {
     below: number;
     above: number;
     unknown: number;
+    verify?: number;
   };
   biomarkers: ParsedBiomarker[];
   explanation: ExplanationOutput;

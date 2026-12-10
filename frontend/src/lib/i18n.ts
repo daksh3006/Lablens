@@ -54,6 +54,7 @@ export interface UIStrings {
   withinShort: string;
   aboveShort: string;
   belowShort: string;
+  verifyShort: string;
   questionsTitle: string;
   copyQuestions: string;
   copied: string;
@@ -61,11 +62,14 @@ export interface UIStrings {
   filterAll: string;
   filterOutside: string;
   filterWithin: string;
+  filterVerify: string;
   noTestsMatch: string;
   flagWithin: string;
   flagAbove: string;
   flagBelow: string;
   flagUnknown: string;
+  flagVerify: string;
+  sourceLineLabel: string;
   refLabel: string;
   notListed: string;
   lowerLabel: string;
@@ -161,6 +165,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     withinShort: "Within",
     aboveShort: "Above",
     belowShort: "Below",
+    verifyShort: "Verify",
     questionsTitle: "Helpful Questions for Your Doctor Visit",
     copyQuestions: "Copy questions",
     copied: "Copied!",
@@ -168,11 +173,14 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     filterAll: "All",
     filterOutside: "Outside Range",
     filterWithin: "Within Range",
+    filterVerify: "Please Verify",
     noTestsMatch: "No tests match this filter.",
     flagWithin: "Within Range",
     flagAbove: "Above Range",
     flagBelow: "Below Range",
     flagUnknown: "Range Not Listed",
+    flagVerify: "Please Verify",
+    sourceLineLabel: "Extracted line:",
     refLabel: "Ref:",
     notListed: "Not listed",
     lowerLabel: "Lower",
@@ -269,6 +277,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     withinShort: "सीमा में",
     aboveShort: "ऊपर",
     belowShort: "नीचे",
+    verifyShort: "जांचें",
     questionsTitle: "डॉक्टर से पूछने योग्य प्रश्न",
     copyQuestions: "प्रश्न कॉपी करें",
     copied: "कॉपी हो गया!",
@@ -276,11 +285,14 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     filterAll: "सभी",
     filterOutside: "सीमा से बाहर",
     filterWithin: "सीमा के भीतर",
+    filterVerify: "कृपया जांचें",
     noTestsMatch: "इस फ़िल्टर से कोई जांच मेल नहीं खाती।",
     flagWithin: "सीमा के भीतर",
     flagAbove: "सीमा से ऊपर",
     flagBelow: "सीमा से नीचे",
     flagUnknown: "सीमा दर्ज नहीं",
+    flagVerify: "कृपया जांचें",
+    sourceLineLabel: "पढ़ी गई पंक्ति:",
     refLabel: "संदर्भ:",
     notListed: "उपलब्ध नहीं",
     lowerLabel: "कम",
@@ -377,6 +389,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     withinShort: "મર્યાદામાં",
     aboveShort: "ઉપર",
     belowShort: "નીચે",
+    verifyShort: "ચકાસો",
     questionsTitle: "ડૉક્ટરને પૂછવા માટેના ઉપયોગી પ્રશ્નો",
     copyQuestions: "પ્રશ્નો કોપી કરો",
     copied: "કોપી થઈ ગયું!",
@@ -384,11 +397,14 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     filterAll: "બધા",
     filterOutside: "મર્યાદા બહાર",
     filterWithin: "મર્યાદા અંદર",
+    filterVerify: "કૃપા કરીને ચકાસો",
     noTestsMatch: "આ ફિલ્ટર સાથે કોઈ ટેસ્ટ મળતો નથી.",
     flagWithin: "મર્યાદામાં",
     flagAbove: "મર્યાદાથી ઉપર",
     flagBelow: "મર્યાદાથી નીચે",
     flagUnknown: "મર્યાદા ઉપલબ્ધ નથી",
+    flagVerify: "કૃપા કરીને ચકાસો",
+    sourceLineLabel: "વાંચેલી લાઇન:",
     refLabel: "સંદર્ભ:",
     notListed: "ઉપલબ્ધ નથી",
     lowerLabel: "ઓછું",
@@ -485,6 +501,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     withinShort: "En rango",
     aboveShort: "Alto",
     belowShort: "Bajo",
+    verifyShort: "Verificar",
     questionsTitle: "Preguntas Útiles para tu Visita Médica",
     copyQuestions: "Copiar preguntas",
     copied: "¡Copiado!",
@@ -492,11 +509,14 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     filterAll: "Todas",
     filterOutside: "Fuera de rango",
     filterWithin: "En rango",
+    filterVerify: "Por verificar",
     noTestsMatch: "Ninguna prueba coincide con este filtro.",
     flagWithin: "En rango",
     flagAbove: "Por encima",
     flagBelow: "Por debajo",
     flagUnknown: "Rango no listado",
+    flagVerify: "Por verificar",
+    sourceLineLabel: "Línea extraída:",
     refLabel: "Ref:",
     notListed: "No indicado",
     lowerLabel: "Menor",
@@ -593,6 +613,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     withinShort: "Dans la norme",
     aboveShort: "Au-dessus",
     belowShort: "En dessous",
+    verifyShort: "À vérifier",
     questionsTitle: "Questions utiles pour votre médecin",
     copyQuestions: "Copier les questions",
     copied: "Copié !",
@@ -600,11 +621,14 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     filterAll: "Tous",
     filterOutside: "Hors norme",
     filterWithin: "Dans la norme",
+    filterVerify: "À vérifier",
     noTestsMatch: "Aucun test ne correspond à ce filtre.",
     flagWithin: "Dans la norme",
     flagAbove: "Au-dessus",
     flagBelow: "En dessous",
     flagUnknown: "Norme non indiquée",
+    flagVerify: "À vérifier",
+    sourceLineLabel: "Ligne extraite :",
     refLabel: "Réf :",
     notListed: "Non indiqué",
     lowerLabel: "Bas",

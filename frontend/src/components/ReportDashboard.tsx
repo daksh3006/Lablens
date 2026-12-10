@@ -38,7 +38,7 @@ export function ReportDashboard({
   onStartOver,
 }: ReportDashboardProps) {
   const t = UI_STRINGS[language] || UI_STRINGS.en;
-  const [filter, setFilter] = useState<"all" | "attention" | "within">("all");
+  const [filter, setFilter] = useState<"all" | "attention" | "within" | "verify">("all");
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
@@ -53,10 +53,14 @@ export function ReportDashboard({
   }, []);
 
   const attentionCount = report.counts.above + report.counts.below;
+  const verifyCount =
+    report.counts.verify ??
+    report.biomarkers.filter((b) => b.flag === "verify").length;
 
   const filteredBiomarkers = report.biomarkers.filter((b) => {
     if (filter === "attention") return b.flag === "above" || b.flag === "below";
     if (filter === "within") return b.flag === "within";
+    if (filter === "verify") return b.flag === "verify";
     return true;
   });
 
@@ -240,17 +244,56 @@ export function ReportDashboard({
         </div>
 
         {/* Deterministic Breakdown */}
-        <div className="flex flex-col justify-between rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft">
+        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft">
           <div>
-            <h3 className="text-sm font-semibold text-ink">
-              {t.rangeCheckTitle}
-            </h3>
-            <p className="mt-0.5 text-xs text-muted">
-              {report.counts.total} {t.testsLabel}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-ink">
+                {t.rangeCheckTitle}
+              </h3>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted">
+                {report.counts.total} {t.testsLabel}
+              </span>
+            </div>
+
+            {report.counts.total > 0 && (
+              <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                {report.counts.within > 0 && (
+                  <div
+                    className="bg-[#137352]"
+                    style={{
+                      width: `${(report.counts.within / report.counts.total) * 100}%`,
+                    }}
+                  />
+                )}
+                {report.counts.above > 0 && (
+                  <div
+                    className="bg-[#C76524]"
+                    style={{
+                      width: `${(report.counts.above / report.counts.total) * 100}%`,
+                    }}
+                  />
+                )}
+                {report.counts.below > 0 && (
+                  <div
+                    className="bg-[#2F5597]"
+                    style={{
+                      width: `${(report.counts.below / report.counts.total) * 100}%`,
+                    }}
+                  />
+                )}
+                {verifyCount > 0 && (
+                  <div
+                    className="bg-amber-400"
+                    style={{
+                      width: `${(verifyCount / report.counts.total) * 100}%`,
+                    }}
+                  />
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
+          <div className="grid grid-cols-3 gap-2.5 text-center">
             <div className="rounded-2xl bg-[#E6F4EE] px-2 py-3">
               <div className="font-mono text-xl font-semibold text-[#137352]">
                 <CountUp to={report.counts.within} />
@@ -276,6 +319,21 @@ export function ReportDashboard({
               </div>
             </div>
           </div>
+
+          {(verifyCount > 0 || report.counts.unknown > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.05] bg-slate-50/80 px-3 py-2 text-[11px] text-muted">
+              {verifyCount > 0 && (
+                <span className="font-medium text-amber-800">
+                  {verifyCount} {t.verifyShort}
+                </span>
+              )}
+              {report.counts.unknown > 0 && (
+                <span>
+                  {report.counts.unknown} {t.notListed}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </motion.section>
 
@@ -332,11 +390,14 @@ export function ReportDashboard({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-ink">{t.breakdownTitle}</h2>
 
-          <div className="inline-flex rounded-full border border-black/[0.06] bg-white/80 p-1 print:hidden">
+          <div className="inline-flex flex-wrap rounded-full border border-black/[0.06] bg-white/80 p-1 print:hidden">
             {[
               { id: "all", label: `${t.filterAll} (${report.counts.total})` },
               { id: "attention", label: `${t.filterOutside} (${attentionCount})` },
               { id: "within", label: `${t.filterWithin} (${report.counts.within})` },
+              ...(verifyCount > 0
+                ? [{ id: "verify", label: `${t.filterVerify} (${verifyCount})` }]
+                : []),
             ].map((tab) => (
               <button
                 key={tab.id}

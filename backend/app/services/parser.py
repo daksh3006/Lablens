@@ -1,7 +1,11 @@
 import re
 
 from app.models.schemas import CuratedTestInfo, ParsedBiomarker
-from app.services.flagging import compute_deterministic_flag, parse_reference_range
+from app.services.flagging import (
+    check_biomarker_sanity,
+    compute_deterministic_flag,
+    parse_reference_range,
+)
 from app.services.knowledge_base import normalize_test_key
 
 _PII_LINE_RE = re.compile(
@@ -49,10 +53,47 @@ _COLON_LINE_RE = re.compile(
 )
 
 _UNITS_HINT_RE = re.compile(
-    r"^(?:g/dl|mg/dl|mmol/l|u/l|iu/l|miu/l|uiu/ml|k/ul|10\^3/ul|10\^6/ul|cells/ul|/cumm|%|fl|pg|meq/l|ng/ml|pg/ml|mm/hr|ml/min.*)$",
+    r"^(?:g/dl|g/l|mg/dl|mg/l|mmol/l|umol/l|µmol/l|μmol/l|u/l|iu/l|iu/ml|miu/l|uiu/ml|k/ul|10\^3/ul|10\^6/ul|cells/ul|/cumm|%|fl|pg|meq/l|ng/ml|ng/dl|pg/ml|pg/dl|pmol/l|nmol/l|mm/hr|mosm/kg|ml/min.*)$",
     re.IGNORECASE,
 )
 _OCR_EXP_UNIT_RE = re.compile(r"\b10%\s*([36])/uL\b", re.IGNORECASE)
+
+
+_UNIT_CASE_MAP: dict[str, str] = {
+    "g/dl": "g/dL",
+    "mg/dl": "mg/dL",
+    "mmol/l": "mmol/L",
+    "umol/l": "umol/L",
+    "µmol/l": "µmol/L",
+    "u/l": "U/L",
+    "iu/l": "IU/L",
+    "miu/l": "mIU/L",
+    "uiu/ml": "uIU/mL",
+    "k/ul": "K/uL",
+    "10^3/ul": "10^3/uL",
+    "10^6/ul": "10^6/uL",
+    "cells/ul": "cells/uL",
+    "/cumm": "/cumm",
+    "%": "%",
+    "fl": "fL",
+    "pg": "pg",
+    "meq/l": "mEq/L",
+    "ng/ml": "ng/mL",
+    "pg/ml": "pg/mL",
+    "mm/hr": "mm/hr",
+    "mosm/kg": "mOsm/kg",
+    "g/l": "g/L",
+}
+
+
+def _normalize_unit_casing(unit: str | None) -> str | None:
+    """Restore canonical clinical unit casing (e.g., MG/DL -> mg/dL, FL -> fL)."""
+    if not unit:
+        return None
+    cleaned = unit.strip()
+    if not cleaned:
+        return None
+    return _UNIT_CASE_MAP.get(cleaned.lower(), cleaned)
 
 
 def _clean_ocr_line(line: str) -> str:
@@ -91,10 +132,21 @@ def _build_biomarker(
     unit: str | None,
     raw_range: str | None,
     alias_index: dict[str, CuratedTestInfo],
+    raw_line: str | None = None,
 ) -> ParsedBiomarker:
     ref = parse_reference_range(raw_range)
-    flag, pos = compute_deterministic_flag(value, ref)
+    norm_unit = _normalize_unit_casing(unit)
     curated = _match_curated_test(name, alias_index)
+    needs_verify, verify_reason = check_biomarker_sanity(
+        curated.test_id if curated else None, value, norm_unit, ref
+    )
+    if needs_verify:
+        flag = "verify"
+        pos = None
+    else:
+        flag, pos = compute_deterministic_flag(value, ref)
+
+    display_source = (raw_line or "").replace(" | ", "  ").strip() or None
     return ParsedBiomarker(
         raw_name=name,
         matched_test_id=curated.test_id if curated else None,
@@ -102,10 +154,13 @@ def _build_biomarker(
         panel=curated.panel if curated else "Other Lab Results",
         value=value,
         value_text=val_str,
-        unit=unit,
+        unit=norm_unit,
         reference_range=ref,
         flag=flag,
         range_position=pos,
+        raw_line=display_source,
+        needs_verification=needs_verify,
+        verification_reason=verify_reason,
         curated_info=curated,
     )
 
@@ -149,7 +204,9 @@ def _parse_pipe_row(
     if value is None:
         return None
 
-    return _build_biomarker(name, value_text, value, unit, raw_range, alias_index)
+    return _build_biomarker(
+        name, value_text, value, unit, raw_range, alias_index, raw_line=line
+    )
 
 
 def parse_lab_report(
@@ -184,7 +241,7 @@ def parse_lab_report(
                 except ValueError:
                     continue
                 item = _build_biomarker(
-                    name, val_str, value, unit, raw_range, alias_index
+                    name, val_str, value, unit, raw_range, alias_index, raw_line=line
                 )
 
         if item:

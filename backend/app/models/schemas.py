@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field
 
-FlagStatus = Literal["within", "below", "above", "unknown"]
+FlagStatus = Literal["within", "below", "above", "unknown", "verify"]
 ReviewStatus = Literal["clinician_reviewed", "pending_clinician_review"]
 
 
@@ -34,6 +34,9 @@ class ParsedBiomarker(BaseModel):
     reference_range: ReferenceRange = Field(default_factory=ReferenceRange)
     flag: FlagStatus = "unknown"
     range_position: float | None = None
+    raw_line: str | None = None
+    needs_verification: bool = False
+    verification_reason: str | None = None
     curated_info: CuratedTestInfo | None = None
     localized_what_it_measures: str | None = None
     localized_why_ordered: str | None = None

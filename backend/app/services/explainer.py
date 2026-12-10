@@ -46,22 +46,22 @@ _LOCALIZED_FALLBACK_NOTE = {
 
 _LOCALIZED_FALLBACK_QS = {
     "hi": [
-        "मेरी रिपोर्ट में जो मान सामान्य सीमा से बाहर हैं, उनके लिए खान-पान, समय या दोबारा जांच जैसे कौन-से कारण महत्वपूर्ण हो सकते हैं?",
+        "मेरी रिपोर्ट में जो मान सामान्य सीमा से बाहर हैं, क्या उनकी दोबारा जांच कराने की आवश्यकता है और कब?",
         "मेरे स्वास्थ्य इतिहास को देखते हुए, क्या मुझे किसी अतिरिक्त जांच या फॉलो-अप की आवश्यकता है?",
         "भविष्य की जांच में किन परिणामों पर सबसे अधिक ध्यान देना चाहिए?",
     ],
     "gu": [
-        "મારી રિપોર્ટમાં જે મૂલ્યો સામાન્ય મર્યાદાથી બહાર છે, તે માટે સમય, પાણીનું પ્રમાણ કે ફરીથી તપાસ જેવા કયા પરિબળો ધ્યાનમાં લેવા જોઈએ?",
+        "મારી રિપોર્ટમાં જે મૂલ્યો સામાન્ય મર્યાદાથી બહાર છે, શું તેની ફરીથી તપાસ કરાવવાની જરૂર છે અને ક્યારે?",
         "મારા આરોગ્ય ઇતિહાસને ધ્યાનમાં રાખીને, શું કોઈ વધુ તપાસ કે ફોલો-અપની જરૂર છે?",
         "ભવિષ્યના ચેકઅપમાં કયા પરિણામો પર ખાસ ધ્યાન આપવું જોઈએ?",
     ],
     "es": [
-        "Para los valores fuera del rango de referencia, ¿qué factores como el ayuno, la hidratación o repetir la prueba deberíamos considerar?",
+        "Para cada valor fuera del rango impreso en mi informe, ¿es necesario repetir el análisis y cuándo?",
         "Teniendo en cuenta mi historial médico, ¿necesitamos algún análisis de seguimiento?",
         "¿Qué resultados es más importante vigilar en futuros controles?",
     ],
     "fr": [
-        "Pour les valeurs situées hors de l'intervalle de référence, quels facteurs (jeûne, hydratation, contrôle ultérieur) faut-il considérer ?",
+        "Pour chaque valeur située hors de l'intervalle imprimé sur mon bilan, faut-il la recontrôler et à quel moment ?",
         "Au vu de mes antécédents, des examens complémentaires sont-ils utiles ?",
         "Quelles mesures est-il le plus important de suivre lors des prochains bilans ?",
     ],
@@ -79,6 +79,7 @@ def build_safe_template_explanation(
     within_count = sum(1 for b in biomarkers if b.flag == "within")
     above_items = [b for b in biomarkers if b.flag == "above"]
     below_items = [b for b in biomarkers if b.flag == "below"]
+    verify_items = [b for b in biomarkers if b.flag == "verify"]
     unknown_count = sum(1 for b in biomarkers if b.flag == "unknown")
 
     if total == 0:
@@ -99,9 +100,13 @@ def build_safe_template_explanation(
             above=len(above_items),
             below=len(below_items),
         )
+        questions = list(_LOCALIZED_FALLBACK_QS[lang])
+        if verify_items:
+            vnames = ", ".join(b.display_name for b in verify_items[:5])
+            summary += f" Note: {len(verify_items)} row(s) ({vnames}) were marked 'Please verify' because of unusual units or ranges—please compare them with your printed report."
         return ExplanationOutput(
             summary=summary,
-            questions_for_doctor=_LOCALIZED_FALLBACK_QS[lang],
+            questions_for_doctor=questions,
             language=lang,
             mode="safe_template_fallback",
             guardrail_passed=True,
@@ -113,11 +118,14 @@ def build_safe_template_explanation(
         f"{within_count} within the report's reference range"
     ]
     if above_items:
-        names = ", ".join(b.display_name for b in above_items[:4])
+        names = ", ".join(b.display_name for b in above_items[:6])
         parts.append(f"{len(above_items)} above range ({names})")
     if below_items:
-        names = ", ".join(b.display_name for b in below_items[:4])
+        names = ", ".join(b.display_name for b in below_items[:6])
         parts.append(f"{len(below_items)} below range ({names})")
+    if verify_items:
+        vnames = ", ".join(b.display_name for b in verify_items[:6])
+        parts.append(f"{len(verify_items)} marked 'Please verify' ({vnames})")
     if unknown_count:
         parts.append(f"{unknown_count} without a comparable numeric reference range")
 
@@ -125,25 +133,36 @@ def build_safe_template_explanation(
         "; ".join(parts)
         + ". Reference ranges vary by lab and individual context, so your clinician can interpret these numbers alongside your history and symptoms."
     )
+    if verify_items:
+        summary += (
+            f" Important: {len(verify_items)} row{'s' if len(verify_items) != 1 else ''} looked unusual or mismatched "
+            "printed units/ranges and were kept out of the high/low counts—please verify them against your paper report."
+        )
 
     questions: list[str] = []
     flagged = above_items + below_items
-    for b in flagged[:3]:
-        direction = "higher than" if b.flag == "above" else "lower than"
+    for b in flagged:
+        direction = "above" if b.flag == "above" else "below"
+        val_display = f"{b.value_text} {b.unit}".strip() if b.unit else b.value_text
         questions.append(
-            f"My {b.display_name} ({b.value_text} {b.unit or ''}) is {direction} the report's reference range—what factors like timing, hydration, or repeat testing should we consider?"
+            f"My {b.display_name} ({val_display}) is {direction} the range printed on my report. Does it need to be rechecked, and when?"
         )
-    if len(questions) < 3:
+    if verify_items:
+        vnames = ", ".join(b.display_name for b in verify_items[:4])
+        questions.append(
+            f"Could we confirm the exact values, units, and reference ranges on my original printout for {vnames}?"
+        )
+    if not questions:
         questions.append(
             "Looking at these results alongside my health history, are there any follow-up labs or timing details we should plan for?"
         )
-    questions.append(
-        "Which results matter most to track over time at future checkups?"
-    )
+        questions.append(
+            "Which results matter most to track over time at future checkups?"
+        )
 
     return ExplanationOutput(
         summary=summary,
-        questions_for_doctor=questions[:4],
+        questions_for_doctor=questions[:12],
         language=lang,
         mode="safe_template_fallback",
         guardrail_passed=True,
@@ -174,6 +193,8 @@ async def generate_hybrid_explanation(
                 "unit": b.unit,
                 "reference_range": b.reference_range.raw,
                 "deterministic_flag": b.flag,
+                "needs_verification": b.needs_verification,
+                "verification_reason": b.verification_reason,
                 "curated_what_it_measures": (
                     b.curated_info.what_it_measures
                     if b.curated_info
@@ -197,12 +218,14 @@ async def generate_hybrid_explanation(
     system_prompt = (
         "You are Lablens, a calm, reassuring medical report translator. "
         "You NEVER diagnose conditions, NEVER name medications or treatments, NEVER tell users to ignore results or 'don't worry', "
-        "and NEVER change the deterministic_flag values ('within', 'below', 'above', 'unknown'). "
+        "and NEVER change the deterministic_flag values ('within', 'below', 'above', 'unknown', 'verify'). "
+        "NEVER imply a specific cause (such as hydration, dehydration, or diet) in summaries or questions. "
+        "Any item with deterministic_flag == 'verify' (needs_verification=true) MUST NOT be described as high or low; instead, add a clear notice in the summary asking the user to double-check those rows against the original printed report. "
         "Use ONLY the provided deterministic_flag and curated_what_it_measures facts. "
         f"ALL output text MUST be written naturally in {lang_name}. "
         "Return strict JSON with keys:\n"
-        f'  "summary": string (2-4 calm, plain-language sentences in {lang_name} summarizing what is within range vs outside range, encouraging clinician review),\n'
-        f'  "questions_for_doctor": array of 3-4 respectful, specific, non-alarmist questions in {lang_name} the patient can ask their doctor'
+        f'  "summary": string (2-4 calm, plain-language sentences in {lang_name} summarizing what is within range vs outside range, plus a verification notice if any rows are flagged verify, encouraging clinician review),\n'
+        f'  "questions_for_doctor": array of neutral, test-specific questions in {lang_name} covering EVERY biomarker whose deterministic_flag is "above" or "below" (e.g. asking whether it needs to be rechecked and when), plus general visit questions if none are outside range'
         + (",\n" + translate_instruction if translate_instruction else ".")
     )
 
@@ -233,7 +256,7 @@ async def generate_hybrid_explanation(
             str(q).strip()
             for q in payload.get("questions_for_doctor", [])
             if str(q).strip()
-        ][:5]
+        ][:12]
 
         if not summary or not questions:
             return build_safe_template_explanation(

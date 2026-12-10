@@ -66,6 +66,7 @@ def _counts_for(biomarkers: list[ParsedBiomarker]) -> dict[str, int]:
         "below": sum(1 for b in biomarkers if b.flag == "below"),
         "above": sum(1 for b in biomarkers if b.flag == "above"),
         "unknown": sum(1 for b in biomarkers if b.flag == "unknown"),
+        "verify": sum(1 for b in biomarkers if b.flag == "verify"),
     }
 
 

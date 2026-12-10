@@ -31,6 +31,11 @@ const FLAG_STYLES: Record<
     dot: "bg-[#6E7D78]",
     spotlight: "rgba(110, 125, 120, 0.07)",
   },
+  verify: {
+    pill: "bg-amber-50 text-amber-900 border-amber-200",
+    dot: "bg-amber-500",
+    spotlight: "rgba(217, 119, 6, 0.10)",
+  },
 };
 
 export function BiomarkerCard({
@@ -43,10 +48,10 @@ export function BiomarkerCard({
   language?: LanguageCode;
 }) {
   const [expanded, setExpanded] = useState(
-    item.flag === "above" || item.flag === "below"
+    item.flag === "above" || item.flag === "below" || item.flag === "verify"
   );
   const t = UI_STRINGS[language] || UI_STRINGS.en;
-  const style = FLAG_STYLES[item.flag];
+  const style = FLAG_STYLES[item.flag] || FLAG_STYLES.unknown;
 
   const flagLabel =
     item.flag === "within"
@@ -55,7 +60,18 @@ export function BiomarkerCard({
       ? t.flagAbove
       : item.flag === "below"
       ? t.flagBelow
+      : item.flag === "verify"
+      ? t.flagVerify
       : t.flagUnknown;
+
+  const hasLow = item.reference_range.low !== null;
+  const hasHigh = item.reference_range.high !== null;
+  const bandClass =
+    hasLow && hasHigh
+      ? "left-[25%] right-[25%]"
+      : !hasLow && hasHigh
+      ? "left-0 right-[35%]"
+      : "left-[35%] right-0";
 
   return (
     <motion.div
@@ -104,7 +120,9 @@ export function BiomarkerCard({
         {item.range_position !== null && (
           <div className="mt-3.5">
             <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
-              <div className="absolute inset-y-0 left-[25%] right-[25%] rounded-full bg-emerald-100/90" />
+              <div
+                className={`absolute inset-y-0 rounded-full bg-emerald-100/90 ${bandClass}`}
+              />
               <motion.div
                 initial={{ left: "50%" }}
                 animate={{ left: `${Math.round(item.range_position * 100)}%` }}
@@ -112,11 +130,38 @@ export function BiomarkerCard({
                 className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-sm ${style.dot}`}
               />
             </div>
-            <div className="mt-1 flex justify-between text-[10px] text-muted/70">
-              <span>{t.lowerLabel}</span>
-              <span>{t.bandLabel}</span>
-              <span>{t.higherLabel}</span>
-            </div>
+            {hasLow && hasHigh ? (
+              <div className="mt-1 flex justify-between text-[10px] text-muted/70">
+                <span>{t.lowerLabel}</span>
+                <span>{t.bandLabel}</span>
+                <span>{t.higherLabel}</span>
+              </div>
+            ) : !hasLow && hasHigh ? (
+              <div className="mt-1 flex justify-between text-[10px] text-muted/70">
+                <span>{t.bandLabel}</span>
+                <span>{t.higherLabel}</span>
+              </div>
+            ) : (
+              <div className="mt-1 flex justify-between text-[10px] text-muted/70">
+                <span>{t.lowerLabel}</span>
+                <span>{t.bandLabel}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {item.flag === "verify" && (
+          <div className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+            <span className="font-semibold">{t.flagVerify}:</span>{" "}
+            {item.verification_reason ||
+              "This value or unit looks unusual for this test—please check it against your paper report."}
+          </div>
+        )}
+
+        {item.raw_line && (
+          <div className="mt-2.5 truncate rounded-lg bg-slate-50/90 px-2.5 py-1 font-mono text-[10px] text-muted/85" title={item.raw_line}>
+            <span className="font-sans font-medium text-muted">{t.sourceLineLabel}</span>{" "}
+            {item.raw_line}
           </div>
         )}
 

@@ -122,3 +122,82 @@ def test_api_demo_and_hard_delete():
             headers={"X-Session-Token": token},
         )
         assert after_del.status_code == 404
+
+
+def test_gnu_solidario_cbc_regression():
+    """Verify full 18-row CBC answer key from GNU Solidario Hospital report."""
+    _, alias_index = load_knowledge_base()
+    raw = (
+        "Name Ana Betz Patient ID PAC001\n"
+        "Hemoglobin | 12 | 11.0 - 16.0 | g/dL\n"
+        "RBC | 3.3 | 3.5-5.50 | 10^6/uL\n"
+        "HCT | 36 | 37.0-50.0 | %\n"
+        "MCV | 83 | 82-95 | fl\n"
+        "MCH | 28 | 27-31 | pg\n"
+        "MCHC | 33 | 32.0-36.0 | g/dL\n"
+        "RDW-CV | 12 | 11.5-14.5 | %\n"
+        "RDW-SD | 44 | 35-56 | fl\n"
+        "WBC | 6.7 | 4.5-11 | 10^3/uL\n"
+        "NEU% | 60 | 40-70 | %\n"
+        "LYM% | 30 | 20-45 | %\n"
+        "MON% | 8 | 2-10 | %\n"
+        "EOS% | 2 | 1-6 | %\n"
+        "BAS% | 0 | 0-2 | %\n"
+        "LYM# | 2 | 1.5-4.0 | 10^3/uL\n"
+        "GRA# | 4.7 | 2.0-7.5 | 10^3/uL\n"
+        "PLT | 256 | 150-450 | 10^3/uL\n"
+        "ESR | 2 | Up to 15 | mm/hr\n"
+    )
+    cleaned = redact_pii_lines(raw)
+    assert "Ana Betz" not in cleaned
+    items = parse_lab_report(cleaned, alias_index)
+    assert len(items) == 18
+
+    by_id = {item.matched_test_id: item for item in items}
+    assert by_id["rbc"].flag == "below"
+    assert by_id["hematocrit"].flag == "below"
+    for tid in (
+        "hemoglobin", "mcv", "mch", "mchc", "rdw_cv", "rdw_sd",
+        "wbc", "neutrophils_pct", "lymphocytes_pct", "monocytes_pct",
+        "eosinophils_pct", "basophils_pct", "lymphocytes_abs",
+        "granulocytes_abs", "platelets", "esr",
+    ):
+        assert by_id[tid].flag == "within", f"{tid} expected within"
+        assert not by_id[tid].needs_verification
+
+    # Unit casing preserved / normalized and one-sided upper band starts from left
+    assert by_id["mcv"].unit == "fL"
+    assert by_id["esr"].range_position is not None and by_id["esr"].range_position <= 0.65
+
+
+def test_shifted_chemistry_sanity_check_and_aliases():
+    """Shifted units/ranges must trigger 'verify' instead of false above/below flags."""
+    from app.services.explainer import build_safe_template_explanation
+
+    _, alias_index = load_knowledge_base()
+    raw = (
+        "Calcium | 8.9 | G/DL | 0.0 - 1.0\n"
+        "TOTAL BILLI | 0.35 | U/L | 6.5 - 8.2\n"
+        "TOTAL PROT | 7.5 | g/dL | 3.4 - 4.3\n"
+        "ALK PHOS | 118 | U/L | 15 - 37\n"
+        "GOT (AST) | 29 | U/L | 15 - 37\n"
+        "GPT (ALT) | 33 | MG/DL | 1.7 - 2.6\n"
+        "TRIGLYCERI | 140 | MG/DL | < 150\n"
+    )
+    items = parse_lab_report(raw, alias_index)
+    by_id = {item.matched_test_id: item for item in items}
+
+    for shifted_id in ("calcium", "bilirubin_total", "total_protein", "alp", "alt"):
+        assert by_id[shifted_id].flag == "verify", f"{shifted_id} should be marked verify"
+        assert by_id[shifted_id].needs_verification is True
+        assert by_id[shifted_id].curated_info is not None
+
+    assert by_id["ast"].flag == "within"
+    assert by_id["triglycerides"].flag == "within"
+    assert by_id["triglycerides"].panel == "Lipid Panel"
+    assert by_id["triglycerides"].unit == "mg/dL"
+
+    expl = build_safe_template_explanation(items)
+    assert "Please verify" in expl.summary
+    assert "hydration" not in expl.summary.lower()
+    assert all("hydration" not in q.lower() for q in expl.questions_for_doctor)
