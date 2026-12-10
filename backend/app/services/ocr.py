@@ -258,10 +258,11 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         '{"rows": [{"test_name": string, "result": string, "unit": string, "reference_range": string}]}.\n'
         "CRITICAL ALIGNMENT RULES:\n"
         "- Read strictly across ONE printed horizontal line at a time.\n"
-        "- NEVER shift or borrow a unit or reference range from a row above or below. If a cell is blank on that row, use \"\".\n"
-        "- Copy test names, numbers, decimal points, ranges, and unit casing (e.g. mg/dL, U/L, g/dL) verbatim.\n"
-        "- Omit patient name, patient ID, DOB, age, sex, doctor name, and hospital header.\n"
-        "- Do NOT add any commentary, interpretation, or high/low labels."
+        "- Include any H or L flag glued to or next to the result (e.g. '134L', '4.9H', '3.0L') inside \"result\".\n"
+        "- NEVER shift or borrow a unit or reference range from a row above or below. If a cell is blank on that row (e.g. B/C RATIO or RISK RATIO), use \"\".\n"
+        "- Ignore footnote markers like '=1=' and ignore any 'COMMENTS' / 'FEMALE RATIO / MALE RATIO' reference tables at the bottom.\n"
+        "- Copy test names (e.g. VLDL CHOL, LDL CHOL), numbers, decimal points, and ranges verbatim.\n"
+        "- Omit patient name, patient ID, DOB, age, sex, doctor name, and hospital header."
     )
 
     pages: list[str] = []

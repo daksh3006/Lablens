@@ -210,6 +210,13 @@ export function ReportDashboard({
         </div>
       </motion.div>
 
+      {/* Partial Extraction Warning */}
+      {report.extraction_warning && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs font-medium leading-relaxed text-amber-950 shadow-sm">
+          {report.extraction_warning}
+        </div>
+      )}
+
       {/* Summary + Counts */}
       <motion.section
         initial={{ opacity: 0, y: 14 }}

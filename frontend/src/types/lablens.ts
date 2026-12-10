@@ -37,6 +37,7 @@ export interface ParsedBiomarker {
   unit: string | null;
   reference_range: ReferenceRange;
   flag: FlagStatus;
+  printed_flag?: string | null;
   range_position: number | null;
   raw_line?: string | null;
   needs_verification?: boolean;
@@ -73,6 +74,8 @@ export interface ReportAnalysisResponse {
   };
   biomarkers: ParsedBiomarker[];
   explanation: ExplanationOutput;
+  extraction_warning?: string | null;
+  candidate_row_count?: number | null;
   privacy: {
     session_only_mode: boolean;
     auto_purge_hours: number;

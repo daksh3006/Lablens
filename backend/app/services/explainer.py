@@ -165,6 +165,32 @@ def build_safe_template_explanation(
     )
 
 
+def build_partial_extraction_explanation(
+    parsed_count: int,
+    candidate_count: int,
+    language: str = "en",
+) -> ExplanationOutput:
+    """Withhold summary generation when some lab rows could not be read reliably."""
+    lang = language if language in SUPPORTED_LANGUAGES else "en"
+    summary = (
+        f"Some rows could not be read ({parsed_count} of {candidate_count} detected rows parsed). "
+        "To avoid showing an incomplete summary, please review every row below against your original printed report."
+    )
+    questions = [
+        "Could we review the printed results on my original paper report together during my visit?",
+        "Do any of these results need to be repeated, and if so, when?",
+        "Which of these results should I keep track of over time?",
+    ]
+    return ExplanationOutput(
+        summary=summary,
+        questions_for_doctor=questions,
+        language=lang,
+        mode="safe_template_fallback",
+        guardrail_passed=True,
+        guardrail_notes=["partial_extraction_withheld"],
+    )
+
+
 async def generate_hybrid_explanation(
     biomarkers: list[ParsedBiomarker],
     settings: Settings,
@@ -212,10 +238,11 @@ async def generate_hybrid_explanation(
 
     system_prompt = (
         "You are Lablens, a calm, strictly neutral medical report assistant. "
-        "You NEVER diagnose conditions, NEVER interpret biological meaning, NEVER judge severity (never use words like 'slightly', 'modest', 'mild', 'suggest'), "
+        "You NEVER diagnose conditions, NEVER interpret biological meaning, NEVER judge severity "
+        "(never use words like 'slightly', 'modest', 'mild', 'elevated', 'abnormal', 'suggest', 'indicate'), "
         "NEVER name medications or treatments, NEVER mention or ask about causes (never use words like 'cause', 'diet', 'dietary', 'lifestyle', 'hydration', 'medication', 'improve'), "
         "NEVER tell users to ignore results or 'don't worry', and NEVER change deterministic_flag values ('within', 'below', 'above', 'unknown', 'verify'). "
-        "ALWAYS say 'ranges printed on the report' (never say 'normal ranges'). "
+        "ALWAYS say 'ranges printed on the report' (never say 'normal ranges' or 'normal'). "
         "Any item with deterministic_flag == 'verify' (needs_verification=true) MUST NOT be described as high or low; instead, add a clear notice in the summary asking the user to double-check those rows against the original printed report. "
         "Use ONLY the provided counts, deterministic_flag, and curated_what_it_measures facts. "
         f"ALL output text MUST be written naturally in {lang_name}. "

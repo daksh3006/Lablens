@@ -178,7 +178,7 @@
   {
     "test_id": "total_cholesterol",
     "display_name": "Total Cholesterol",
-    "aliases": ["total cholesterol", "cholesterol total", "cholesterol"],
+    "aliases": ["total cholesterol", "cholesterol total", "cholesterol", "cholestero"],
     "panel": "Lipid Panel",
     "what_it_measures": "Measures the combined total of different cholesterol types (including HDL and LDL) circulating in your blood.",
     "why_ordered": "Used as part of a cardiovascular lipid panel alongside HDL, LDL, and triglycerides.",
@@ -189,7 +189,7 @@
   {
     "test_id": "ldl",
     "display_name": "LDL Cholesterol",
-    "aliases": ["ldl", "ldl cholesterol", "ldl c", "low density lipoprotein"],
+    "aliases": ["ldl", "ldl chol", "ldl cholesterol", "ldl c", "low density lipoprotein"],
     "panel": "Lipid Panel",
     "what_it_measures": "Measures low-density lipoprotein cholesterol, which carries cholesterol particles through the bloodstream to tissues.",
     "why_ordered": "Evaluated with other lipid markers when discussing long-term heart and vessel health.",
@@ -200,7 +200,7 @@
   {
     "test_id": "hdl",
     "display_name": "HDL Cholesterol",
-    "aliases": ["hdl", "hdl cholesterol", "hdl c", "high density lipoprotein"],
+    "aliases": ["hdl", "hdl chol", "hdl cholesterol", "hdl c", "high density lipoprotein"],
     "panel": "Lipid Panel",
     "what_it_measures": "Measures high-density lipoprotein cholesterol, which helps transport excess cholesterol from the bloodstream back to the liver.",
     "why_ordered": "Reviewed as part of a complete lipid panel.",
@@ -512,6 +512,39 @@
     "panel": "Metabolic Panel",
     "what_it_measures": "Measures uric acid, a normal breakdown product of purines from food and body cells that is filtered by the kidneys.",
     "why_ordered": "Checked during metabolic workups or when joint discomfort or kidney filtration is evaluated.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "vldl",
+    "display_name": "VLDL Cholesterol",
+    "aliases": ["vldl", "vldl chol", "vldl cholesterol", "vldl c"],
+    "panel": "Lipid Panel",
+    "what_it_measures": "Measures very-low-density lipoprotein cholesterol, a particle that carries triglycerides and cholesterol in the blood.",
+    "why_ordered": "Reported alongside triglycerides, HDL, and LDL as part of a lipid panel.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "bun_creatinine_ratio",
+    "display_name": "BUN / Creatinine Ratio",
+    "aliases": ["b/c ratio", "b c ratio", "bun/creatinine ratio", "bun creatinine ratio", "bun creat ratio"],
+    "panel": "Kidney Function",
+    "what_it_measures": "Calculates the ratio of blood urea nitrogen (BUN) to creatinine in your blood.",
+    "why_ordered": "Reviewed alongside BUN and creatinine when evaluating kidney and metabolic markers.",
+    "review_status": "pending_clinician_review",
+    "reviewed_by": null,
+    "reviewed_at": null
+  },
+  {
+    "test_id": "risk_ratio",
+    "display_name": "Total Cholesterol / HDL Risk Ratio",
+    "aliases": ["risk ratio", "chol/hdl ratio", "tc/hdl ratio", "cholesterol hdl ratio"],
+    "panel": "Lipid Panel",
+    "what_it_measures": "Calculates the ratio of total cholesterol to HDL cholesterol from your lipid panel.",
+    "why_ordered": "Used alongside individual cholesterol numbers when clinicians review overall lipid balance.",
     "review_status": "pending_clinician_review",
     "reviewed_by": null,
     "reviewed_at": null

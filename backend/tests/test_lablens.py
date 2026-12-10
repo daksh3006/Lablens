@@ -211,3 +211,80 @@ def test_shifted_chemistry_sanity_check_and_aliases():
     assert "Please verify" in expl.summary
     assert "hydration" not in expl.summary.lower()
     assert all("hydration" not in q.lower() for q in expl.questions_for_doctor)
+
+
+def test_workplace_general_chemistry_and_lipids_regression():
+    """Verify full 23-row Workplace General chemistry & coronary risk report."""
+    from app.services.parser import count_candidate_lab_rows
+
+    _, alias_index = load_knowledge_base()
+    raw = (
+        "PATIENT NAME: SMITH, JOHN\n"
+        "ACCOUNT NUMBER: Q000064329527\n"
+        "CHEMISTRY\n"
+        "TEST 09/20/00\n"
+        "NAME 10:10 UNITS NORMAL VALUES\n"
+        "SODIUM 134L MMOL/L 136-146\n"
+        "POTASSIUM 4.9H MMOL/L 3.8-4.8\n"
+        "CHLORIDE 102 MMOL/L 98-108\n"
+        "TOTAL CO2 25.4 MMOL/L 24-32\n"
+        "GLUCOSE 151H MG/DL 70-110\n"
+        "BUN 30H MG/DL 7-22\n"
+        "CALC OSMO 277 MOSM/KG 275-295\n"
+        "CREATININE 1.4 MG/DL 0.4-1.5\n"
+        "B/C RATIO 21H 6-20\n"
+        "CALCIUM 8.9 MG/DL 8.7-10.2\n"
+        "TOTAL BILI 0.35 MG/DL 0.0-1.0\n"
+        "TOTAL PROT 7.5 G/DL 6.5-8.2\n"
+        "ALBUMIN 3.0L G/DL 3.4-4.3\n"
+        "ALK PHOS 118 U/L 50-136\n"
+        "GOT (AST) 29 U/L 15-37\n"
+        "GPT (ALT) 33 U/L 30-65\n"
+        "MAGNESIUM 2.1 MG/DL 1.7-2.6\n"
+        "CORONARY RISK PROFILE\n"
+        "CHOLESTERO 138 MG/DL <200\n"
+        "TRIGLYCERI 58 MG/DL 30-200\n"
+        "HDL CHOL 43 MG/DL 32-72\n"
+        "VLDL CHOL 12 MG/DL <40\n"
+        "LDL CHOL 83 MG/DL <130\n"
+        "RISK RATIO 3.21\n"
+        "=1=\n"
+        "COMMENTS :\n"
+        "=1=: FEMALE RATIO MALE RATIO RISK\n"
+        "3.27 3.43 1/2 AVERAGE\n"
+    )
+    cleaned = redact_pii_lines(raw)
+    assert "SMITH" not in cleaned
+    items = parse_lab_report(cleaned, alias_index)
+    assert len(items) == 23
+    assert count_candidate_lab_rows(cleaned) == 23
+
+    by_id = {item.matched_test_id: item for item in items}
+    assert by_id["sodium"].flag == "below" and by_id["sodium"].printed_flag == "L"
+    assert by_id["potassium"].flag == "above" and by_id["potassium"].printed_flag == "H"
+    assert by_id["glucose"].flag == "above" and by_id["glucose"].printed_flag == "H"
+    assert by_id["bun"].flag == "above" and by_id["bun"].printed_flag == "H"
+    assert by_id["bun_creatinine_ratio"].flag == "above" and by_id["bun_creatinine_ratio"].printed_flag == "H"
+    assert by_id["albumin"].flag == "below" and by_id["albumin"].printed_flag == "L"
+
+    for tid in (
+        "chloride", "bicarbonate", "calculated_osmolality", "creatinine",
+        "calcium", "bilirubin_total", "total_protein", "alp", "ast", "alt",
+        "magnesium", "total_cholesterol", "triglycerides", "hdl", "vldl", "ldl",
+    ):
+        assert by_id[tid].flag == "within", f"{tid} expected within"
+        assert not by_id[tid].needs_verification
+
+    assert by_id["vldl"].value == 12.0
+    assert by_id["ldl"].value == 83.0
+    assert by_id["calculated_osmolality"].unit == "mOsm/kg"
+    assert by_id["triglycerides"].panel == "Lipid Panel"
+    assert by_id["risk_ratio"].flag == "unknown"
+
+
+def test_printed_hl_flag_disagreement_triggers_verify():
+    _, alias_index = load_knowledge_base()
+    items = parse_lab_report("SODIUM 140H MMOL/L 136-146\n", alias_index)
+    assert len(items) == 1
+    assert items[0].flag == "verify"
+    assert items[0].needs_verification is True

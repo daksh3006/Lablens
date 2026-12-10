@@ -22,10 +22,14 @@ from app.models.schemas import (
     TranslateReportRequest,
 )
 from app.services.comparison import compare_biomarker_lists
-from app.services.explainer import generate_hybrid_explanation, translate_comparison_summary
+from app.services.explainer import (
+    build_partial_extraction_explanation,
+    generate_hybrid_explanation,
+    translate_comparison_summary,
+)
 from app.services.knowledge_base import load_knowledge_base
 from app.services.ocr import OCRUnavailableError, extract_report_text
-from app.services.parser import parse_lab_report, redact_pii_lines
+from app.services.parser import count_candidate_lab_rows, parse_lab_report, redact_pii_lines
 from app.services.storage import LocalEphemeralStorage, build_storage
 
 router = APIRouter(prefix="/api", tags=["lablens"])
@@ -121,7 +125,18 @@ async def _run_pipeline_and_store(
     _, alias_index = load_knowledge_base()
     cleaned_text = redact_pii_lines(raw_text)
     biomarkers = parse_lab_report(cleaned_text, alias_index)
-    explanation = await generate_hybrid_explanation(biomarkers, settings, language=language)
+    candidate_count = count_candidate_lab_rows(cleaned_text)
+    extraction_warning: str | None = None
+    if not is_demo and candidate_count > len(biomarkers):
+        extraction_warning = (
+            f"Some rows could not be read ({len(biomarkers)} of {candidate_count} detected rows parsed). "
+            "Please double-check every row against your original printed report."
+        )
+        explanation = build_partial_extraction_explanation(
+            len(biomarkers), candidate_count, language=language
+        )
+    else:
+        explanation = await generate_hybrid_explanation(biomarkers, settings, language=language)
 
     report_id = f"rep_{secrets.token_urlsafe(12)}"
     active_token = session_token or secrets.token_urlsafe(24)
@@ -153,6 +168,8 @@ async def _run_pipeline_and_store(
         counts=_counts_for(biomarkers),
         biomarkers=biomarkers,
         explanation=explanation,
+        extraction_warning=extraction_warning,
+        candidate_row_count=candidate_count,
         privacy=_privacy_metadata(settings, expires_at),
     )
 

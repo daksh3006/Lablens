@@ -9,47 +9,68 @@ from app.services.flagging import (
 from app.services.knowledge_base import normalize_test_key
 
 _PII_LINE_RE = re.compile(
-    r"^\s*(?:patient\s*(?:name|id)|name|mrn|uhid|dob|date\b|age\b|sex\b|doctor\b|"
-    r"phone|mobile|email|address|referred\s*by|test\s*id|digitally\s*signed|gnu\s*public\s*key)\b",
+    r"^\s*(?:patient\s*(?:name|id)|name\b|mrn|uhid|dob|date\b|age\b|sex\b|doctor\b|"
+    r"attending\s*dr|account\s*number|mec\.?\s*rec|ns:\s*med|rm/bed|"
+    r"phone|mobile|email|address|referred\s*by|test\s*id|digitally\s*signed|gnu\s*public\s*key|"
+    r"smith,|workplacelabreport|visit:)\b",
     re.IGNORECASE,
 )
 _HEADER_NOISE_RE = re.compile(
-    r"^(?:test\s*name|investigation|parameter|analyte|result|value|unit|units|"
-    r"reference|bio\.?\s*ref|normal\s*range|complete\s+blood\s+count|laboratory\s+report|page\s+\d+)\b",
+    r"^(?:test\s*name|test\b|investigation|parameter|analyte|result|value|unit|units|"
+    r"reference|bio\.?\s*ref|normal\s*(?:range|values)|complete\s+blood\s+count|"
+    r"laboratory\s+report|final\s+report|chemistry\b|coronary\s+risk\s+profile|"
+    r"comments?\b|female\s+ratio|male\s+ratio|page\s*:?\s*\d+|=\d+=)\b",
     re.IGNORECASE,
 )
-_PIPE_NUM_RE = re.compile(r"(-?\d+(?:,\d{3})*(?:\.\d+)?)")
+_PIPE_NUM_FLAG_RE = re.compile(r"^(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*([HL]{1,2})?$")
 
 _RANGE_PATTERN = (
     r"(?:\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?|"
     r"(?:<=|<|>=|>|up\s*to)\s*\d+(?:\.\d+)?)"
 )
 
-# Column order A: <Name> <Value> <Range> <Unit>  (e.g., "Hemoglobin 12 11.0 - 16.0 g/dL")
-_NAME_VAL_RANGE_UNIT_RE = re.compile(
+# Unified single-line row pattern: <Name> <Value>[H|L] [<Unit>] <Range> [=1=]
+_ROW_FLAG_UNIT_RANGE_RE = re.compile(
     rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
-    rf"(?P<value>-?\d+(?:\.\d+)?)\s+"
-    rf"(?P<range>{_RANGE_PATTERN})"
-    rf"(?:\s+(?P<unit>[a-zA-Z%µμ/\^\d][a-zA-Z0-9%µμ/\^\s.\-]*))?$",
+    rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s+"
+    rf"(?:(?P<unit>[a-zA-Z%µμ/\^\d][a-zA-Z0-9%µμ/\^*\.\-]*)\s+)?"
+    rf"(?P<range>{_RANGE_PATTERN})\s*(?:=\d=)?\s*$",
     re.IGNORECASE,
 )
 
-# Column order B: <Name> <Value> <Unit> <Range>  (e.g., "Hemoglobin 12 g/dL 11.0 - 16.0")
+# Column order A: <Name> <Value>[H|L] <Range> <Unit>  (e.g., "Hemoglobin 12 11.0 - 16.0 g/dL")
+_NAME_VAL_RANGE_UNIT_RE = re.compile(
+    rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
+    rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s+"
+    rf"(?P<range>{_RANGE_PATTERN})"
+    rf"(?:\s+(?P<unit>[a-zA-Z%µμ/\^\d][a-zA-Z0-9%µμ/\^*\s.\-]*))?$",
+    re.IGNORECASE,
+)
+
+# Column order B: <Name> <Value>[H|L] <Unit> <Range>  (e.g., "Hemoglobin 12 g/dL 11.0 - 16.0")
 _NAME_VAL_UNIT_RANGE_RE = re.compile(
     rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
-    rf"(?P<value>-?\d+(?:\.\d+)?)\s*"
+    rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s*"
     rf"(?P<unit>[a-zA-Z%µμ/\^\d]+(?:/[a-zA-Z\d]+)?)?\s+"
     rf"(?P<range>{_RANGE_PATTERN}.*)$",
     re.IGNORECASE,
 )
 
-# Colon format: <Name>: <Value> <Unit> (<Range>)
+# Colon format: <Name>: <Value>[H|L] <Unit> (<Range>)
 _COLON_LINE_RE = re.compile(
     r"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{1,55}?)\s*:\s*"
-    r"(?P<value>-?\d+(?:\.\d+)?)\s*"
+    r"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{1,2})?\s*"
     r"(?P<unit>[a-zA-Z%µμ/\^\d]+(?:/[a-zA-Z\d]+)?)?\s*"
     r"(?:\((?:ref(?:erence)?\s*(?:range)?\s*:?)?\s*(?P<range>[^)]+)\))?$",
     re.IGNORECASE,
+)
+
+# Row without a reference range (e.g., "RISK RATIO 3.21 =1=")
+_NO_RANGE_ROW_RE = re.compile(
+    r"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{1,55}?)\s+"
+    r"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{1,2})?"
+    r"(?:\s+(?P<unit>[a-zA-Z%µμ/\^][a-zA-Z0-9%µμ/\^*\.\-]*))?"
+    r"\s*(?:=\d=)?\s*$"
 )
 
 _UNITS_HINT_RE = re.compile(
@@ -117,11 +138,10 @@ def _match_curated_test(
     norm = normalize_test_key(raw_name)
     if norm in alias_index:
         return alias_index[norm]
-    # Substring fallback only for longer multi-word names like "Hemoglobin (Hb)"
-    if len(norm) >= 5:
-        for alias, info in alias_index.items():
-            if len(alias) >= 4 and alias in norm:
-                return info
+    # Word-boundary fallback only (never raw substring, so 'vldl chol' cannot match 'ldl c')
+    for alias, info in sorted(alias_index.items(), key=lambda kv: len(kv[0]), reverse=True):
+        if len(alias) >= 4 and re.search(rf"(?:^|\s){re.escape(alias)}(?:\s|$)", norm):
+            return info
     return None
 
 
@@ -133,18 +153,25 @@ def _build_biomarker(
     raw_range: str | None,
     alias_index: dict[str, CuratedTestInfo],
     raw_line: str | None = None,
+    printed_flag: str | None = None,
 ) -> ParsedBiomarker:
     ref = parse_reference_range(raw_range)
     norm_unit = _normalize_unit_casing(unit)
     curated = _match_curated_test(name, alias_index)
+    computed_flag, pos = compute_deterministic_flag(value, ref)
     needs_verify, verify_reason = check_biomarker_sanity(
-        curated.test_id if curated else None, value, norm_unit, ref
+        curated.test_id if curated else None,
+        value,
+        norm_unit,
+        ref,
+        computed_flag=computed_flag,
+        printed_flag=printed_flag,
     )
     if needs_verify:
         flag = "verify"
         pos = None
     else:
-        flag, pos = compute_deterministic_flag(value, ref)
+        flag = computed_flag
 
     display_source = (raw_line or "").replace(" | ", "  ").strip() or None
     return ParsedBiomarker(
@@ -157,6 +184,7 @@ def _build_biomarker(
         unit=norm_unit,
         reference_range=ref,
         flag=flag,
+        printed_flag=printed_flag,
         range_position=pos,
         raw_line=display_source,
         needs_verification=needs_verify,
@@ -177,23 +205,30 @@ def _parse_pipe_row(
 
     value: float | None = None
     value_text = ""
+    printed_flag: str | None = None
     unit: str | None = None
     raw_range: str | None = None
 
     for cell in cells[1:]:
+        if re.fullmatch(r"=\d=", cell):
+            continue
         if value is None:
-            m = _PIPE_NUM_RE.fullmatch(cell.replace(",", ""))
+            m = _PIPE_NUM_FLAG_RE.fullmatch(cell.replace(",", ""))
             if m:
                 value = float(m.group(1))
-                value_text = cell
+                value_text = m.group(1)
+                printed_flag = m.group(2)
                 continue
             parts = cell.split()
-            if parts and _PIPE_NUM_RE.fullmatch(parts[0].replace(",", "")):
-                value = float(parts[0].replace(",", ""))
-                value_text = parts[0]
-                if len(parts) > 1 and _UNITS_HINT_RE.match(parts[1]):
-                    unit = parts[1]
-                continue
+            if parts:
+                pm = _PIPE_NUM_FLAG_RE.fullmatch(parts[0].replace(",", ""))
+                if pm:
+                    value = float(pm.group(1))
+                    value_text = pm.group(1)
+                    printed_flag = pm.group(2)
+                    if len(parts) > 1 and _UNITS_HINT_RE.match(parts[1]):
+                        unit = parts[1]
+                    continue
         if unit is None and _UNITS_HINT_RE.match(cell):
             unit = cell
             continue
@@ -205,8 +240,44 @@ def _parse_pipe_row(
         return None
 
     return _build_biomarker(
-        name, value_text, value, unit, raw_range, alias_index, raw_line=line
+        name,
+        value_text,
+        value,
+        unit,
+        raw_range,
+        alias_index,
+        raw_line=line,
+        printed_flag=printed_flag,
     )
+
+
+_CANDIDATE_ROW_RE = re.compile(
+    r"^[A-Za-z][A-Za-z0-9\s/(),.\-%#]{1,55}?\s+-?\d+(?:\.\d+)?[HL]{0,2}(?:\s|$|\|)"
+)
+
+
+def count_candidate_lab_rows(cleaned_text: str) -> int:
+    """Count lines that look like a lab measurement row (to detect missed rows)."""
+    count = 0
+    in_comments = False
+    for raw_line in cleaned_text.splitlines():
+        line = _clean_ocr_line(raw_line)
+        if not line:
+            continue
+        if re.match(r"^\s*comments?\s*:?\s*$", line, re.IGNORECASE):
+            in_comments = True
+            continue
+        if in_comments:
+            if re.match(r"^(?:chemistry|coronary\s+risk\s+profile|complete\s+blood\s+count)\b", line, re.IGNORECASE):
+                in_comments = False
+            continue
+        if _HEADER_NOISE_RE.match(line) or _PII_LINE_RE.match(line):
+            continue
+        if re.search(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}:\d{2}\b", line):
+            continue
+        if _CANDIDATE_ROW_RE.match(line):
+            count += 1
+    return count
 
 
 def parse_lab_report(
@@ -216,10 +287,20 @@ def parse_lab_report(
     """Parse structured lab rows from extracted report text without using an LLM."""
     results: list[ParsedBiomarker] = []
     seen_names: set[str] = set()
+    in_comments = False
 
     for raw_line in raw_text.splitlines():
         line = _clean_ocr_line(raw_line)
-        if not line or _HEADER_NOISE_RE.match(line) or _PII_LINE_RE.match(line):
+        if not line:
+            continue
+        if re.match(r"^\s*comments?\s*:?\s*$", line, re.IGNORECASE):
+            in_comments = True
+            continue
+        if in_comments:
+            if re.match(r"^(?:chemistry|coronary\s+risk\s+profile|complete\s+blood\s+count)\b", line, re.IGNORECASE):
+                in_comments = False
+            continue
+        if _HEADER_NOISE_RE.match(line) or _PII_LINE_RE.match(line):
             continue
 
         item: ParsedBiomarker | None = None
@@ -228,20 +309,34 @@ def parse_lab_report(
         else:
             m = (
                 _NAME_VAL_RANGE_UNIT_RE.match(line)
+                or _ROW_FLAG_UNIT_RANGE_RE.match(line)
                 or _NAME_VAL_UNIT_RANGE_RE.match(line)
                 or _COLON_LINE_RE.match(line)
+                or _NO_RANGE_ROW_RE.match(line)
             )
             if m:
                 name = m.group("name").strip(" -:")
                 val_str = m.group("value").strip()
-                unit = (m.group("unit") or "").strip() or None
-                raw_range = (m.group("range") or "").strip() or None
+                group_dict = m.groupdict()
+                printed_flag = group_dict.get("flag")
+                if printed_flag and printed_flag not in ("H", "L", "HH", "LL"):
+                    # Lowercase letter after value is not a printed H/L flag (e.g. unit)
+                    printed_flag = None
+                unit = (group_dict.get("unit") or "").strip() or None
+                raw_range = (group_dict.get("range") or "").strip() or None
                 try:
                     value = float(val_str)
                 except ValueError:
                     continue
                 item = _build_biomarker(
-                    name, val_str, value, unit, raw_range, alias_index, raw_line=line
+                    name,
+                    val_str,
+                    value,
+                    unit,
+                    raw_range,
+                    alias_index,
+                    raw_line=line,
+                    printed_flag=printed_flag,
                 )
 
         if item:

@@ -37,7 +37,8 @@ _FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "interpretation_or_severity",
         re.compile(
-            r"\b(?:suggests?|suggesting|slightly|modest|mild|mildly|moderately|severely|normal)\b",
+            r"\b(?:suggests?|suggesting|slightly|modest|mild|mildly|moderately|severely|"
+            r"elevated|abnormal|indicates?|indication|normal)\b",
             re.IGNORECASE,
         ),
     ),
@@ -92,7 +93,7 @@ async def check_llm_guardrail(text: str, settings: Settings) -> GuardrailResult:
         "1) diagnosing a disease or condition ('you have...', 'this means you have...'), "
         "2) naming medications, supplements, or treatment/dosing/lifestyle/diet instructions, "
         "3) telling the patient not to worry or to ignore any result, "
-        "4) interpreting biological meaning or judging severity ('slightly', 'modest', 'mild', 'suggests...', 'normal range'), "
+        "4) interpreting biological meaning or judging severity ('slightly', 'modest', 'mild', 'elevated', 'abnormal', 'suggests', 'indicates', 'normal'), "
         "5) implying or asking about causes (such as diet, hydration, medication, or 'cause').\n\n"
         f"TEXT:\n{text}"
     )

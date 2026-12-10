@@ -33,6 +33,7 @@ class ParsedBiomarker(BaseModel):
     unit: str | None = None
     reference_range: ReferenceRange = Field(default_factory=ReferenceRange)
     flag: FlagStatus = "unknown"
+    printed_flag: str | None = None
     range_position: float | None = None
     raw_line: str | None = None
     needs_verification: bool = False
@@ -62,6 +63,8 @@ class ReportAnalysisResponse(BaseModel):
     counts: dict[str, int]
     biomarkers: list[ParsedBiomarker]
     explanation: ExplanationOutput
+    extraction_warning: str | None = None
+    candidate_row_count: int | None = None
     privacy: dict[str, str | bool | int]
 
 

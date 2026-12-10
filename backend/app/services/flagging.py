@@ -240,6 +240,27 @@ _SANITY_RULES: dict[str, dict] = {
         "ref_low_max": 160.0,
         "tight": False,
     },
+    "vldl": {
+        "units": {"mg/dl", "mmol/l"},
+        "primary_unit": "mg/dl",
+        "ref_high_min": 15.0,
+        "ref_low_max": 50.0,
+        "tight": False,
+    },
+    "calculated_osmolality": {
+        "units": {"mosm/kg", "mosmol/kg"},
+        "primary_unit": "mosm/kg",
+        "ref_high_min": 270.0,
+        "ref_low_max": 310.0,
+        "tight": True,
+    },
+    "bun_creatinine_ratio": {
+        "units": set(),
+        "primary_unit": "",
+        "ref_high_min": 10.0,
+        "ref_low_max": 30.0,
+        "tight": False,
+    },
 }
 
 
@@ -248,15 +269,24 @@ def check_biomarker_sanity(
     value: float,
     unit: str | None,
     ref: ReferenceRange,
+    computed_flag: FlagStatus | None = None,
+    printed_flag: str | None = None,
 ) -> tuple[bool, str | None]:
-    """Detect likely OCR row shifts, unit mismatches, or implausible reference ranges."""
+    """Detect likely OCR row shifts, unit mismatches, or printed H/L flag disagreements."""
+    if printed_flag:
+        pf = printed_flag.strip().upper()
+        if pf.startswith("H") and computed_flag != "above":
+            return True, f"Report printed '{printed_flag}' next to this value, which disagrees with the parsed range status ({computed_flag})."
+        if pf.startswith("L") and computed_flag != "below":
+            return True, f"Report printed '{printed_flag}' next to this value, which disagrees with the parsed range status ({computed_flag})."
+
     if not test_id or test_id not in _SANITY_RULES:
         return False, None
 
     rule = _SANITY_RULES[test_id]
     norm_unit = (unit or "").strip().lower().replace("μ", "µ")
 
-    if norm_unit and norm_unit not in rule["units"]:
+    if norm_unit and rule["units"] and norm_unit not in rule["units"]:
         return True, f"Unit '{unit}' is unusual for this test and may be from an adjacent row."
 
     # Check reference range plausibility when in the primary conventional unit (or when unit is missing
