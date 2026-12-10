@@ -259,6 +259,7 @@ def _build_biomarker(
 def _parse_pipe_row(
     line: str, alias_index: dict[str, CuratedTestInfo]
 ) -> ParsedBiomarker | None:
+    """Parse a pipe-delimited tabular lab line into a biomarker entry."""
     cells = [c.strip() for c in line.split("|") if c.strip()]
     if len(cells) < 2:
         return None
@@ -410,6 +411,43 @@ def _row_match_key(item: ParsedBiomarker) -> str:
     return item.matched_test_id or normalize_test_key(item.raw_name)
 
 
+def _resolve_unit_disagreement(t: ParsedBiomarker, v: ParsedBiomarker) -> None:
+    """Reconcile differing units between two OCR readers without introducing spurious units."""
+    t_unit = (t.unit or "").strip()
+    v_unit = (v.unit or "").strip()
+    if t.matched_test_id in _UNITLESS_TEST_IDS and (not t_unit or not v_unit):
+        t.unit = None
+        return
+    if t_unit.lower() == v_unit.lower():
+        return
+
+    t_valid = bool(t_unit and _UNITS_HINT_RE.match(t_unit))
+    v_valid = bool(v_unit and _UNITS_HINT_RE.match(v_unit))
+    if t_valid and not v_valid:
+        return
+    if not (v_valid and not t_valid):
+        _mark_verify(t, "Two OCR readers did not agree on this row's unit.")
+        return
+
+    t.unit = v.unit
+    recomputed_flag, recomputed_pos = compute_deterministic_flag(t.value, t.reference_range)
+    needs_v, reason = check_biomarker_sanity(
+        t.matched_test_id,
+        t.value if t.value is not None else 0.0,
+        t.unit,
+        t.reference_range,
+        computed_flag=recomputed_flag,
+        printed_flag=t.printed_flag,
+    )
+    if needs_v and reason:
+        _mark_verify(t, reason)
+        return
+    t.flag = recomputed_flag
+    t.range_position = recomputed_pos
+    t.needs_verification = False
+    t.verification_reason = None
+
+
 def merge_dual_ocr_results(
     primary_rows: list[ParsedBiomarker],
     secondary_rows: list[ParsedBiomarker],
@@ -428,47 +466,16 @@ def merge_dual_ocr_results(
             merged.append(t)
             continue
 
-        same_val = t.value == v.value
         same_ref = (
             t.reference_range.low == v.reference_range.low
             and t.reference_range.high == v.reference_range.high
         )
-        if not same_val or not same_ref:
+        if t.value != v.value or not same_ref:
             _mark_verify(t, "Two OCR readers did not agree on this row's value or reference range.")
             merged.append(t)
             continue
 
-        t_unit = (t.unit or "").strip()
-        v_unit = (v.unit or "").strip()
-        if t.matched_test_id in _UNITLESS_TEST_IDS and (not t_unit or not v_unit):
-            # Ratio tests do not have units; ignore spurious unit text from a single reader
-            t.unit = None
-        elif t_unit.lower() != v_unit.lower():
-            t_valid = bool(t_unit and _UNITS_HINT_RE.match(t_unit))
-            v_valid = bool(v_unit and _UNITS_HINT_RE.match(v_unit))
-            if v_valid and not t_valid:
-                t.unit = v.unit
-                recomputed_flag, recomputed_pos = compute_deterministic_flag(t.value, t.reference_range)
-                needs_v, reason = check_biomarker_sanity(
-                    t.matched_test_id,
-                    t.value if t.value is not None else 0.0,
-                    t.unit,
-                    t.reference_range,
-                    computed_flag=recomputed_flag,
-                    printed_flag=t.printed_flag,
-                )
-                if needs_v and reason:
-                    _mark_verify(t, reason)
-                else:
-                    t.flag = recomputed_flag
-                    t.range_position = recomputed_pos
-                    t.needs_verification = False
-                    t.verification_reason = None
-            elif t_valid and not v_valid:
-                pass
-            else:
-                _mark_verify(t, "Two OCR readers did not agree on this row's unit.")
-
+        _resolve_unit_disagreement(t, v)
         merged.append(t)
 
     for v in secondary_rows:
@@ -478,6 +485,46 @@ def merge_dual_ocr_results(
             merged.append(v)
 
     return _apply_post_parse_checks(merged)
+
+
+def _parse_text_row(
+    line: str, alias_index: dict[str, CuratedTestInfo]
+) -> ParsedBiomarker | None:
+    """Parse a single plain-text lab row matching common column/colon layouts."""
+    m = (
+        _NAME_VAL_RANGE_UNIT_RE.match(line)
+        or _ROW_FLAG_UNIT_RANGE_RE.match(line)
+        or _NAME_VAL_UNIT_RANGE_RE.match(line)
+        or _COLON_LINE_RE.match(line)
+        or _NO_RANGE_ROW_RE.match(line)
+    )
+    if not m:
+        return None
+
+    name = m.group("name").strip(" -:")
+    val_str = m.group("value").strip()
+    try:
+        value = float(val_str)
+    except ValueError:
+        return None
+
+    group_dict = m.groupdict()
+    printed_flag = group_dict.get("flag")
+    if printed_flag and printed_flag not in ("H", "L", "HH", "LL"):
+        # Lowercase letter after value is not a printed H/L flag (e.g. unit)
+        printed_flag = None
+    unit = (group_dict.get("unit") or "").strip() or None
+    raw_range = (group_dict.get("range") or "").strip() or None
+    return _build_biomarker(
+        name,
+        val_str,
+        value,
+        unit,
+        raw_range,
+        alias_index,
+        raw_line=line,
+        printed_flag=printed_flag,
+    )
 
 
 def parse_lab_report(
@@ -502,46 +549,10 @@ def parse_lab_report(
             current_section = sec_m.group(1).lower()
             in_comments = False
             continue
-        if in_comments:
-            continue
-        if _HEADER_NOISE_RE.match(line) or _PII_LINE_RE.match(line):
+        if in_comments or _HEADER_NOISE_RE.match(line) or _PII_LINE_RE.match(line):
             continue
 
-        item: ParsedBiomarker | None = None
-        if "|" in line:
-            item = _parse_pipe_row(line, alias_index)
-        else:
-            m = (
-                _NAME_VAL_RANGE_UNIT_RE.match(line)
-                or _ROW_FLAG_UNIT_RANGE_RE.match(line)
-                or _NAME_VAL_UNIT_RANGE_RE.match(line)
-                or _COLON_LINE_RE.match(line)
-                or _NO_RANGE_ROW_RE.match(line)
-            )
-            if m:
-                name = m.group("name").strip(" -:")
-                val_str = m.group("value").strip()
-                group_dict = m.groupdict()
-                printed_flag = group_dict.get("flag")
-                if printed_flag and printed_flag not in ("H", "L", "HH", "LL"):
-                    # Lowercase letter after value is not a printed H/L flag (e.g. unit)
-                    printed_flag = None
-                unit = (group_dict.get("unit") or "").strip() or None
-                raw_range = (group_dict.get("range") or "").strip() or None
-                try:
-                    value = float(val_str)
-                except ValueError:
-                    continue
-                item = _build_biomarker(
-                    name,
-                    val_str,
-                    value,
-                    unit,
-                    raw_range,
-                    alias_index,
-                    raw_line=line,
-                    printed_flag=printed_flag,
-                )
+        item = _parse_pipe_row(line, alias_index) if "|" in line else _parse_text_row(line, alias_index)
 
         if item:
             dedup_key = (

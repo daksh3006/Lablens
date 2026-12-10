@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import os
 import re
 import shutil
@@ -18,6 +19,8 @@ class OCRUnavailableError(RuntimeError):
 
 @dataclass
 class OCRResult:
+    """Extracted document text along with engine metadata."""
+
     text: str
     engine_used: str
     page_count: int
@@ -208,9 +211,24 @@ def _find_tesseract_cmd() -> str | None:
     return None
 
 
+def _scan_dark_border(gray, columns: range, y0: int, y1: int, step: int) -> int:
+    """Return the boundary x-coordinate of a solid dark border strip, or -1 if none."""
+    from PIL import ImageStat
+
+    w = gray.size[0]
+    boundary = -1
+    for x in columns:
+        box = (max(0, x), y0, min(w, x + step), y1)
+        if ImageStat.Stat(gray.crop(box)).mean[0] < 125:
+            boundary = x + step if columns.step > 0 else x
+        elif boundary >= 0 and abs(x - boundary) >= step:
+            break
+    return boundary
+
+
 def _whiten_dark_sidebars(gray):
     """Blank out decorative dark vertical sidebars on outer edges that corrupt --psm 6 lines."""
-    from PIL import ImageDraw, ImageStat
+    from PIL import ImageDraw
 
     w, h = gray.size
     if w < 200 or h < 200:
@@ -220,25 +238,15 @@ def _whiten_dark_sidebars(gray):
     margin_w = int(w * 0.12)
     draw = None
 
-    last_left_dark = -1
-    for x in range(0, margin_w, step):
-        if ImageStat.Stat(gray.crop((x, y0, min(w, x + step), y1))).mean[0] < 125:
-            last_left_dark = x + step
-        elif last_left_dark >= 0 and x - last_left_dark >= step:
-            break
-    if last_left_dark > 0:
-        draw = draw or ImageDraw.Draw(gray)
-        draw.rectangle((0, 0, min(w, last_left_dark + 4), h), fill=255)
+    left_end = _scan_dark_border(gray, range(0, margin_w, step), y0, y1, step)
+    if left_end > 0:
+        draw = ImageDraw.Draw(gray)
+        draw.rectangle((0, 0, min(w, left_end + 4), h), fill=255)
 
-    first_right_dark = -1
-    for x in range(w - step, w - margin_w, -step):
-        if ImageStat.Stat(gray.crop((max(0, x), y0, min(w, x + step), y1))).mean[0] < 125:
-            first_right_dark = x
-        elif first_right_dark >= 0 and first_right_dark - x >= step:
-            break
-    if first_right_dark >= 0:
+    right_start = _scan_dark_border(gray, range(w - step, w - margin_w, -step), y0, y1, step)
+    if right_start >= 0:
         draw = draw or ImageDraw.Draw(gray)
-        draw.rectangle((max(0, first_right_dark - 4), 0, w, h), fill=255)
+        draw.rectangle((max(0, right_start - 4), 0, w, h), fill=255)
     return gray
 
 
@@ -300,7 +308,6 @@ def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
 
 def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings) -> str:
     """Use Groq Vision strictly for verbatim single-line transcription (never column-splitting)."""
-    import json
     from groq import Groq
 
     client = Groq(
@@ -402,6 +409,63 @@ def _select_ocr_provider(settings: Settings) -> str:
     )
 
 
+def _run_groq_vision_pipeline(
+    images: list[bytes],
+    page_count: int,
+    settings: Settings,
+) -> OCRResult:
+    """Run dual Tesseract + Groq Vision concurrently when available, else Vision with fallback."""
+    has_tess = bool(_find_tesseract_cmd())
+    if has_tess and len(images) <= 2:
+        from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
+
+        tess_text = ""
+        vision_text = ""
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_tess = pool.submit(_extract_with_tesseract, images)
+            f_vis = pool.submit(_extract_with_groq_vision, images, settings)
+            try:
+                vision_text = f_vis.result(timeout=max(settings.groq_timeout_seconds + 12, 35))
+            except Exception as exc:
+                logger.warning(
+                    "Groq Vision OCR failed in dual mode (%s: %s)",
+                    type(exc).__name__,
+                    str(exc)[:180],
+                )
+            try:
+                tess_text = f_tess.result(timeout=28.0)
+            except FuturesTimeout:
+                logger.warning("Tesseract OCR timed out in dual mode; continuing with Vision OCR")
+            except Exception as exc:
+                logger.warning("Tesseract OCR failed in dual mode (%s: %s)", type(exc).__name__, str(exc)[:180])
+
+        if tess_text and vision_text:
+            return OCRResult(
+                text=tess_text,
+                secondary_text=vision_text,
+                engine_used="dual_tesseract_vision",
+                page_count=page_count,
+            )
+        if tess_text:
+            return OCRResult(text=tess_text, engine_used="tesseract_local", page_count=page_count)
+        if vision_text:
+            return OCRResult(text=vision_text, engine_used="groq_vision_ocr", page_count=page_count)
+        raise OCRUnavailableError("Both Tesseract and Groq Vision failed to extract readable text.")
+
+    try:
+        text = _extract_with_groq_vision(images, settings)
+        if text:
+            return OCRResult(text=text, engine_used="groq_vision_ocr", page_count=page_count)
+        logger.warning("Groq Vision OCR returned empty text; falling back if Tesseract is available")
+    except Exception as exc:
+        logger.warning("Groq Vision OCR failed (%s); falling back if Tesseract is available", type(exc).__name__)
+        if not has_tess:
+            raise
+    if has_tess:
+        return OCRResult(text=_extract_with_tesseract(images), engine_used="tesseract_local", page_count=page_count)
+    raise OCRUnavailableError("Groq Vision OCR returned no text and Tesseract is not installed.")
+
+
 def extract_report_text(
     file_bytes: bytes,
     content_type: str,
@@ -430,66 +494,12 @@ def extract_report_text(
     logger.info("Running OCR via provider=%s on %s page(s)", provider, page_count)
 
     if provider == "textract":
-        text = _extract_with_textract(images, settings)
-        return OCRResult(text=text, engine_used="aws_textract", page_count=page_count)
+        return OCRResult(text=_extract_with_textract(images, settings), engine_used="aws_textract", page_count=page_count)
     if provider == "documentai":
-        text = _extract_with_document_ai(images, settings)
-        return OCRResult(text=text, engine_used="google_document_ai", page_count=page_count)
+        return OCRResult(text=_extract_with_document_ai(images, settings), engine_used="google_document_ai", page_count=page_count)
     if provider == "groq_vision":
-        has_tess = bool(_find_tesseract_cmd())
-        if has_tess and len(images) <= 2:
-            from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
-
-            tess_text = ""
-            vision_text = ""
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                f_tess = pool.submit(_extract_with_tesseract, images)
-                f_vis = pool.submit(_extract_with_groq_vision, images, settings)
-                try:
-                    vision_text = f_vis.result(timeout=max(settings.groq_timeout_seconds + 12, 35))
-                except Exception as exc:
-                    logger.warning(
-                        "Groq Vision OCR failed in dual mode (%s: %s)",
-                        type(exc).__name__,
-                        str(exc)[:180],
-                    )
-                try:
-                    tess_text = f_tess.result(timeout=28.0)
-                except FuturesTimeout:
-                    logger.warning("Tesseract OCR timed out in dual mode; continuing with Vision OCR")
-                except Exception as exc:
-                    logger.warning("Tesseract OCR failed in dual mode (%s: %s)", type(exc).__name__, str(exc)[:180])
-
-            if tess_text and vision_text:
-                return OCRResult(
-                    text=tess_text,
-                    secondary_text=vision_text,
-                    engine_used="dual_tesseract_vision",
-                    page_count=page_count,
-                )
-            if tess_text:
-                return OCRResult(text=tess_text, engine_used="tesseract_local", page_count=page_count)
-            if vision_text:
-                return OCRResult(text=vision_text, engine_used="groq_vision_ocr", page_count=page_count)
-            raise OCRUnavailableError("Both Tesseract and Groq Vision failed to extract readable text.")
-
-        try:
-            text = _extract_with_groq_vision(images, settings)
-            if text:
-                return OCRResult(text=text, engine_used="groq_vision_ocr", page_count=page_count)
-            logger.warning("Groq Vision OCR returned empty text; falling back if Tesseract is available")
-        except Exception as exc:
-            logger.warning("Groq Vision OCR failed (%s); falling back if Tesseract is available", type(exc).__name__)
-            if not has_tess:
-                raise
-        if has_tess:
-            text = _extract_with_tesseract(images)
-            return OCRResult(text=text, engine_used="tesseract_local", page_count=page_count)
-        raise OCRUnavailableError(
-            "Groq Vision OCR returned no text and Tesseract is not installed."
-        )
+        return _run_groq_vision_pipeline(images, page_count, settings)
     if provider == "tesseract":
-        text = _extract_with_tesseract(images)
-        return OCRResult(text=text, engine_used="tesseract_local", page_count=page_count)
+        return OCRResult(text=_extract_with_tesseract(images), engine_used="tesseract_local", page_count=page_count)
 
     raise OCRUnavailableError(f"Unsupported OCR provider: {provider}")

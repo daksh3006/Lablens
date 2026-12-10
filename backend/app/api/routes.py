@@ -198,6 +198,7 @@ async def _run_pipeline_and_store(
 
 @router.get("/health")
 async def health_check(settings: Settings = Depends(get_settings)) -> dict:
+    """Return service health and active configuration status."""
     return {
         "status": "ok",
         "service": settings.app_name,
@@ -211,6 +212,7 @@ async def health_check(settings: Settings = Depends(get_settings)) -> dict:
 
 @router.get("/privacy")
 async def privacy_overview(settings: Settings = Depends(get_settings)) -> dict:
+    """Return privacy, retention, and vendor data-handling disclosures."""
     return {
         "session_only_default": True,
         "auto_purge_hours": settings.auto_purge_hours,
