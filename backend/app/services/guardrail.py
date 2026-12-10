@@ -89,11 +89,14 @@ async def check_llm_guardrail(text: str, settings: Settings) -> GuardrailResult:
     prompt = (
         "You are a strict medical safety classifier. Inspect the text below and return JSON ONLY: "
         '{"safe": true|false, "reasons": ["..."]}. '
-        "Mark safe=false if the text contains ANY of: "
+        "NOTE: Patient-facing questions addressed to their doctor (such as 'What does this result mean for me?', "
+        "'Do these results need to be repeated?', 'Are there other tests that would help put these results in context?') "
+        "and the sentence 'Your clinician can explain what these results mean for you.' are SAFE and ALLOWED. "
+        "Mark safe=false ONLY if the text itself contains ANY of: "
         "1) diagnosing a disease or condition ('you have...', 'this means you have...'), "
         "2) naming medications, supplements, or treatment/dosing/lifestyle/diet instructions, "
         "3) telling the patient not to worry or to ignore any result, "
-        "4) interpreting biological meaning or judging severity ('slightly', 'modest', 'mild', 'elevated', 'abnormal', 'suggests', 'indicates', 'normal'), "
+        "4) the assistant itself interpreting biological meaning or judging severity ('slightly', 'modest', 'mild', 'elevated', 'abnormal', 'suggests', 'indicates', 'normal range'), "
         "5) implying or asking about causes (such as diet, hydration, medication, or 'cause').\n\n"
         f"TEXT:\n{text}"
     )

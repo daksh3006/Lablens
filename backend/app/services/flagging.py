@@ -2,7 +2,7 @@ import re
 from app.models.schemas import FlagStatus, ReferenceRange
 
 _RANGE_BETWEEN_RE = re.compile(
-    r"(-?\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(-?\d+(?:\.\d+)?)",
+    r"(-?\d+(?:\.\d+)?)\s*(?:-|–|—|~|to)\s*(-?\d+(?:\.\d+)?)",
     re.IGNORECASE,
 )
 _RANGE_UPPER_RE = re.compile(r"(?:<=|<|up\s*to)\s*(-?\d+(?:\.\d+)?)", re.IGNORECASE)

@@ -228,7 +228,9 @@ def _preprocess_for_ocr(img):
         )
     if max(gray.width, gray.height) > 1800:
         gray.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
-    return ImageOps.autocontrast(gray)
+    contrasted = ImageOps.autocontrast(gray, cutoff=1)
+    # Whiten light watermarks and tinted stripes while keeping text dark
+    return contrasted.point(lambda p: 255 if p > 185 else p)
 
 
 def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
@@ -260,11 +262,11 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         timeout=settings.groq_timeout_seconds,
     )
     prompt = (
-        "Transcribe ONLY the laboratory test rows from this image strictly one printed line at a time.\n"
-        'Return strict JSON: {"lines": ["<exact printed line>", ...]}.\n'
+        "Transcribe ONLY the laboratory test rows from this image strictly one printed horizontal line at a time.\n"
+        "Output plain text ONLY (no JSON, no markdown, no bullets, no commentary).\n"
         "CRITICAL RULES:\n"
-        "- Each string in 'lines' MUST be ONE complete horizontal line exactly as printed left-to-right "
-        "(e.g., \"SODIUM 134L MMOL/L 136-146\", \"B/C RATIO 21H 6-20\", \"VLDL CHOL 12 MG/DL <40\", \"RISK RATIO 3.21\").\n"
+        "- Each line MUST be ONE complete horizontal row left-to-right "
+        "(e.g. SODIUM 134L MMOL/L 136-146 or B/C RATIO 21H 6-20 or RISK RATIO 3.21).\n"
         "- Keep glued flags like 134L, 4.9H, 3.0L attached to the number, and keep negative signs like -23.5.\n"
         "- Include EVERY numeric test row on the page (even over faint watermarks, and both percentage and Absolute Count rows or rows with similar names in different units).\n"
         "- NEVER borrow a unit or reference range from another row when a column is blank on that line.\n"
@@ -280,7 +282,7 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
             model=settings.groq_vision_model,
             temperature=0.0,
             max_tokens=2400,
-            response_format={"type": "json_object"},
+            extra_body={"reasoning_effort": "none"},
             messages=[
                 {
                     "role": "user",
@@ -296,36 +298,20 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         )
         content = (resp.choices[0].message.content or "").strip()
         content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+        content = re.sub(r"^```[a-zA-Z]*\n?|```$", "", content).strip()
         if not content:
             continue
-        try:
-            data = json.loads(content)
-            lines_list = data.get("lines") if isinstance(data, dict) else None
-            if isinstance(lines_list, list):
-                cleaned_lines = [str(line).strip() for line in lines_list if str(line).strip()]
-                if cleaned_lines:
-                    pages.append("\n".join(cleaned_lines))
-                    continue
-            rows = data.get("rows") if isinstance(data, dict) else None
-            if isinstance(rows, list):
-                row_lines = []
-                for row in rows:
-                    if not isinstance(row, dict):
+        if content.startswith("{"):
+            try:
+                data = json.loads(content)
+                lines_list = data.get("lines") if isinstance(data, dict) else None
+                if isinstance(lines_list, list):
+                    cleaned_lines = [str(line).strip() for line in lines_list if str(line).strip()]
+                    if cleaned_lines:
+                        pages.append("\n".join(cleaned_lines))
                         continue
-                    parts = [
-                        str(row.get("test_name") or "").strip(),
-                        str(row.get("result") or "").strip(),
-                        str(row.get("unit") or "").strip(),
-                        str(row.get("reference_range") or "").strip(),
-                    ]
-                    cleaned = [p for p in parts if p]
-                    if len(cleaned) >= 2:
-                        row_lines.append(" ".join(cleaned))
-                if row_lines:
-                    pages.append("\n".join(row_lines))
-                    continue
-        except Exception:
-            pass
+            except Exception:
+                pass
         pages.append(content)
     return "\n".join(pages).strip()
 

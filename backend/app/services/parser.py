@@ -28,7 +28,7 @@ _HEADER_NOISE_RE = re.compile(
 _PIPE_NUM_FLAG_RE = re.compile(r"^(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*([HL]{1,2})?$")
 
 _RANGE_PATTERN = (
-    r"(?:\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?|"
+    r"(?:\d+(?:\.\d+)?\s*(?:-|–|—|~|to)\s*\d+(?:\.\d+)?|"
     r"(?:<=|<|>=|>|up\s*to)\s*\d+(?:\.\d+)?)"
 )
 
@@ -39,7 +39,7 @@ _ROW_FLAG_UNIT_RANGE_RE = re.compile(
     rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
     rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s+"
     rf"(?:(?P<unit>{_UNIT_TOKEN})\s+)?"
-    rf"(?P<range>{_RANGE_PATTERN})\s*(?:=\d=)?\s*$",
+    rf"(?P<range>{_RANGE_PATTERN})\s*(?:=\d=|[.,_|~-]+)?\s*$",
     re.IGNORECASE,
 )
 
@@ -132,11 +132,15 @@ def _normalize_unit_casing(unit: str | None) -> str | None:
     return _UNIT_CASE_MAP.get(cleaned.lower(), cleaned)
 
 
+_OCR_LEADING_NOISE_RE = re.compile(r"^(?:[a-zA-Z]{1,2}[.)]|QO\.?|ae|T)\s+")
+
+
 def _clean_ocr_line(line: str) -> str:
     """Fix common deterministic OCR punctuation artifacts in lab lines."""
     s = _OCR_EXP_UNIT_RE.sub(r"10^\1/uL", line.strip())
     s = _OCR_SPACED_EXP_UNIT_RE.sub(r"\1\2", s)
-    return s
+    s = _OCR_LEADING_NOISE_RE.sub("", s)
+    return s.strip()
 
 
 def redact_pii_lines(raw_text: str) -> str:
