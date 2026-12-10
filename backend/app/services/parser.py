@@ -86,7 +86,11 @@ _UNITS_HINT_RE = re.compile(
     re.IGNORECASE,
 )
 _OCR_EXP_UNIT_RE = re.compile(
-    r"(?:\b10\s*[%^°*]\s*([36])\s*[f/]?\s*[uµμ]L|\b10\s*([36])\s*(?:f|/)\s*[uµμ]L)\b",
+    r"(?:\b10\s*[%^°*'\"]?\s*([36])\s*[f/]?\s*[uµμ]L|\b10\s*([36])\s*(?:f|/)\s*[uµμ]L)\b",
+    re.IGNORECASE,
+)
+_OCR_EXP9_UNIT_RE = re.compile(
+    r"\b10\s*[%^°*'\"]?\s*9\s*/\s*L\b",
     re.IGNORECASE,
 )
 _OCR_EXP_CELLS_RE = re.compile(r"\b10\s*(?:[%^°*]|4)\s*3\s*cells\s*/\s*[uµμ]L\b", re.IGNORECASE)
@@ -150,6 +154,7 @@ def _clean_ocr_line(line: str) -> str:
         lambda m: f"10^{m.group(1) or m.group(2)}/uL",
         line.strip(),
     )
+    s = _OCR_EXP9_UNIT_RE.sub("10^9/L", s)
     s = _OCR_EXP_CELLS_RE.sub("10^3cells/uL", s)
     s = _OCR_SPACED_EXP_UNIT_RE.sub(r"\1\2", s)
     s = _OCR_TRAILING_DOT_RE.sub(r"\1", s)

@@ -264,8 +264,15 @@ def _preprocess_for_ocr(img):
     if max(gray.width, gray.height) > 2600:
         gray.thumbnail((2600, 2600), Image.Resampling.LANCZOS)
     contrasted = ImageOps.autocontrast(gray, cutoff=0)
-    # Whiten faint paper/stripe backgrounds while keeping thin decimal points solid
-    return contrasted.point(lambda p: 255 if p > 235 else p)
+    # Darken mid-tone colored text (e.g. orange values ~135) while keeping white paper >=232 crisp white
+    def _tone_curve(p: int) -> int:
+        if p > 232:
+            return 255
+        if p >= 200:
+            return p
+        return max(0, int(((p / 200.0) ** 2.2) * 200))
+
+    return contrasted.point(_tone_curve)
 
 
 def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
