@@ -93,6 +93,7 @@ _OCR_EXP_CELLS_RE = re.compile(r"\b10\s*(?:[%^°*]|4)\s*3\s*cells\s*/\s*[uµμ]L
 _OCR_SPACED_EXP_UNIT_RE = re.compile(r"\b(10\^\d+)\s+(/[\wµμ.]+)\b", re.IGNORECASE)
 _OCR_TRAILING_DOT_RE = re.compile(r"(\d+(?:\.\d+)?)\.(?=\s+/)")
 _OCR_EU_MM_RE = re.compile(r"/eu\.?mm\b", re.IGNORECASE)
+_OCR_GDT_RE = re.compile(r"\bg/dt\b", re.IGNORECASE)
 
 
 _UNIT_CASE_MAP: dict[str, str] = {
@@ -153,6 +154,7 @@ def _clean_ocr_line(line: str) -> str:
     s = _OCR_SPACED_EXP_UNIT_RE.sub(r"\1\2", s)
     s = _OCR_TRAILING_DOT_RE.sub(r"\1", s)
     s = _OCR_EU_MM_RE.sub("/cu.mm", s)
+    s = _OCR_GDT_RE.sub("g/dL", s)
     s = _OCR_LEADING_NOISE_RE.sub("", s)
     return s.strip()
 
@@ -439,16 +441,22 @@ def merge_dual_ocr_results(
             v_valid = bool(v_unit and _UNITS_HINT_RE.match(v_unit))
             if v_valid and not t_valid:
                 t.unit = v.unit
+                recomputed_flag, recomputed_pos = compute_deterministic_flag(t.value, t.reference_range)
                 needs_v, reason = check_biomarker_sanity(
                     t.matched_test_id,
                     t.value if t.value is not None else 0.0,
                     t.unit,
                     t.reference_range,
-                    computed_flag=t.flag if t.flag != "verify" else None,
+                    computed_flag=recomputed_flag,
                     printed_flag=t.printed_flag,
                 )
                 if needs_v and reason:
                     _mark_verify(t, reason)
+                else:
+                    t.flag = recomputed_flag
+                    t.range_position = recomputed_pos
+                    t.needs_verification = False
+                    t.verification_reason = None
             elif t_valid and not v_valid:
                 pass
             else:

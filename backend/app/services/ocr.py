@@ -208,8 +208,42 @@ def _find_tesseract_cmd() -> str | None:
     return None
 
 
+def _whiten_dark_sidebars(gray):
+    """Blank out decorative dark vertical sidebars on outer edges that corrupt --psm 6 lines."""
+    from PIL import ImageDraw, ImageStat
+
+    w, h = gray.size
+    if w < 200 or h < 200:
+        return gray
+    y0, y1 = int(h * 0.15), int(h * 0.85)
+    step = 4
+    margin_w = int(w * 0.12)
+    draw = None
+
+    last_left_dark = -1
+    for x in range(0, margin_w, step):
+        if ImageStat.Stat(gray.crop((x, y0, min(w, x + step), y1))).mean[0] < 125:
+            last_left_dark = x + step
+        elif last_left_dark >= 0 and x - last_left_dark >= step:
+            break
+    if last_left_dark > 0:
+        draw = draw or ImageDraw.Draw(gray)
+        draw.rectangle((0, 0, min(w, last_left_dark + 4), h), fill=255)
+
+    first_right_dark = -1
+    for x in range(w - step, w - margin_w, -step):
+        if ImageStat.Stat(gray.crop((max(0, x), y0, min(w, x + step), y1))).mean[0] < 125:
+            first_right_dark = x
+        elif first_right_dark >= 0 and first_right_dark - x >= step:
+            break
+    if first_right_dark >= 0:
+        draw = draw or ImageDraw.Draw(gray)
+        draw.rectangle((max(0, first_right_dark - 4), 0, w, h), fill=255)
+    return gray
+
+
 def _preprocess_for_ocr(img):
-    """Correct EXIF orientation, keep colored text (like orange) crisp, upscale small screenshots."""
+    """Correct EXIF orientation, keep colored text crisp, strip dark sidebars, and upscale small screenshots."""
     from PIL import Image, ImageChops, ImageOps
 
     oriented = ImageOps.exif_transpose(img)
@@ -220,17 +254,18 @@ def _preprocess_for_ocr(img):
         gray = ImageChops.darker(ImageChops.darker(r, g), b)
     else:
         gray = oriented.convert("L")
-    scale = max(1, min(3, round(2000 / max(1, gray.width))))
+    gray = _whiten_dark_sidebars(gray)
+    scale = max(1, min(4, round(2200 / max(1, gray.width))))
     if scale > 1:
         gray = gray.resize(
             (gray.width * scale, gray.height * scale),
             Image.Resampling.LANCZOS,
         )
-    if max(gray.width, gray.height) > 2200:
-        gray.thumbnail((2200, 2200), Image.Resampling.LANCZOS)
+    if max(gray.width, gray.height) > 2600:
+        gray.thumbnail((2600, 2600), Image.Resampling.LANCZOS)
     contrasted = ImageOps.autocontrast(gray, cutoff=0)
-    # Whiten only very faint paper background while keeping thin decimal points and hyphens solid
-    return contrasted.point(lambda p: 255 if p > 222 else p)
+    # Whiten faint paper/stripe backgrounds while keeping thin decimal points solid
+    return contrasted.point(lambda p: 255 if p > 235 else p)
 
 
 def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
@@ -243,7 +278,7 @@ def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
         img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
 
     buf = io.BytesIO()
-    if img.width <= 700:
+    if max(img.width, img.height) <= 1400:
         img.save(buf, format="PNG", compress_level=3)
         mime = "image/png"
     else:
@@ -272,7 +307,8 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         "- Each line MUST be ONE complete horizontal row left-to-right "
         "(e.g. SODIUM 134L MMOL/L 136-146 or B/C RATIO 21H 6-20 or RISK RATIO 3.21).\n"
         "- Keep glued flags like 134L, 4.9H, 3.0L attached to the number, and keep negative signs like -23.5.\n"
-        "- Include EVERY numeric test row on the page (even over faint watermarks, and both percentage and Absolute Count rows or rows with similar names in different units).\n"
+        "- Include EVERY numeric test row on the page (even over faint watermarks, 'Blood Morphology' if it has a number and range, and both percentage and Absolute Count rows or rows with similar names in different units).\n"
+        "- When consecutive rows have similar ranges (like Blood Morphology, PDW, PCT), keep each row's exact value and range aligned on its own line—never shift numbers between rows.\n"
         "- NEVER borrow a unit or reference range from another row when a column is blank on that line.\n"
         "- Ignore footnote markers like '=1=' and ignore any 'COMMENTS' / 'FEMALE RATIO / MALE RATIO' tables at the bottom.\n"
         "- Omit patient name, patient ID, DOB, age, sex, doctor name, and hospital header."

@@ -201,7 +201,7 @@ async def health_check(settings: Settings = Depends(get_settings)) -> dict:
     return {
         "status": "ok",
         "service": settings.app_name,
-        "build": "dual-ocr-v3",
+        "build": "dual-ocr-v4",
         "groq_configured": bool(settings.groq_api_key),
         "ocr_provider": settings.ocr_provider,
         "storage_backend": settings.storage_backend,
