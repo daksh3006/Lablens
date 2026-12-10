@@ -66,6 +66,25 @@ def test_cbc_range_before_unit_and_differentials():
     assert by_id["esr"].flag == "within"
 
 
+def test_report_comparison_matching_and_unit_guard():
+    from app.services.comparison import compare_biomarker_lists
+
+    _, alias_index = load_knowledge_base()
+    older = parse_lab_report(
+        "Hemoglobin | 10.8 | g/dL | 12.0 - 15.5\nGlucose | 118 | mg/dL | 70 - 99\n",
+        alias_index,
+    )
+    newer = parse_lab_report(
+        "Hemoglobin | 12.1 | g/dL | 12.0 - 15.5\nGlucose | 5.8 | mmol/L | 3.9 - 5.5\n",
+        alias_index,
+    )
+    comp = compare_biomarker_lists(older, newer, "Jan", "Apr")
+    assert len(comp.matched) == 1
+    assert comp.matched[0].display_name == "Hemoglobin"
+    assert comp.matched[0].delta == 1.3
+    assert len(comp.skipped_unit_mismatch) == 1
+
+
 def test_guardrail_blocks_unsafe_language():
     assert check_deterministic_guardrail("Your hemoglobin is below the reference range.").passed
     assert not check_deterministic_guardrail("This means you have anemia.").passed

@@ -10,16 +10,30 @@ import {
   CheckCircle2,
   Loader2,
   ClipboardPaste,
+  Table2,
+  Plus,
+  Trash2,
+  Languages,
 } from "lucide-react";
 import { BlurText } from "@/components/reactbits/BlurText";
 import { SpotlightCard } from "@/components/reactbits/SpotlightCard";
+import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/lablens";
 
 interface UploadStageProps {
   loading: boolean;
   error: string | null;
+  language: LanguageCode;
+  onLanguageChange: (lang: LanguageCode) => void;
   onUploadFile: (file: File) => void;
   onAnalyzeText: (text: string) => void;
   onRunDemo: () => void;
+}
+
+interface ManualRow {
+  name: string;
+  value: string;
+  unit: string;
+  range: string;
 }
 
 const SAMPLE_PASTE = `Hemoglobin: 11.4 g/dL (12.0 - 15.5)
@@ -27,6 +41,12 @@ WBC: 6.8 10^3/uL (4.0 - 11.0)
 Glucose: 112 mg/dL (70 - 99)
 Creatinine: 0.88 mg/dL (0.60 - 1.20)
 ALT: 34 U/L (7 - 55)`;
+
+const INITIAL_MANUAL_ROWS: ManualRow[] = [
+  { name: "Hemoglobin", value: "11.4", unit: "g/dL", range: "12.0 - 15.5" },
+  { name: "Glucose", value: "112", unit: "mg/dL", range: "70 - 99" },
+  { name: "WBC", value: "6.8", unit: "10^3/uL", range: "4.0 - 11.0" },
+];
 
 const ANALYSIS_STEPS = [
   "Extracting lab values securely",
@@ -37,13 +57,16 @@ const ANALYSIS_STEPS = [
 export function UploadStage({
   loading,
   error,
+  language,
+  onLanguageChange,
   onUploadFile,
   onAnalyzeText,
   onRunDemo,
 }: UploadStageProps) {
   const [dragActive, setDragActive] = useState(false);
-  const [mode, setMode] = useState<"upload" | "paste">("upload");
+  const [mode, setMode] = useState<"upload" | "manual" | "paste">("upload");
   const [pastedText, setPastedText] = useState("");
+  const [manualRows, setManualRows] = useState<ManualRow[]>(INITIAL_MANUAL_ROWS);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDrop = (e: React.DragEvent) => {
@@ -51,6 +74,26 @@ export function UploadStage({
     setDragActive(false);
     const file = e.dataTransfer.files?.[0];
     if (file) onUploadFile(file);
+  };
+
+  const handleManualSubmit = () => {
+    const lines = manualRows
+      .filter((r) => r.name.trim() && r.value.trim())
+      .map(
+        (r) =>
+          `${r.name.trim()} | ${r.value.trim()} | ${r.unit.trim() || ""} | ${
+            r.range.trim() || ""
+          }`
+      );
+    if (lines.length > 0) {
+      onAnalyzeText(lines.join("\n"));
+    }
+  };
+
+  const updateRow = (idx: number, field: keyof ManualRow, val: string) => {
+    setManualRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
+    );
   };
 
   return (
@@ -75,9 +118,8 @@ export function UploadStage({
         </h1>
 
         <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-          Upload a PDF or photo of your blood work. Lablens checks every value
-          deterministically against your report&apos;s own reference ranges and
-          prepares plain-language explanations and questions for your doctor.
+          Upload a PDF or photo, enter values manually, or paste lab lines.
+          Every value is checked deterministically against reference ranges.
         </p>
       </motion.div>
 
@@ -88,9 +130,9 @@ export function UploadStage({
         transition={{ duration: 0.6, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
         className="mt-9 rounded-3xl border border-black/[0.07] bg-white/85 p-5 shadow-soft backdrop-blur-md sm:p-7"
       >
-        {/* Mode switcher + Demo */}
+        {/* Mode switcher + Language + Demo */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-full bg-sage-50 p-1">
+          <div className="inline-flex flex-wrap rounded-full bg-sage-50 p-1">
             <button
               type="button"
               onClick={() => setMode("upload")}
@@ -105,6 +147,18 @@ export function UploadStage({
             </button>
             <button
               type="button"
+              onClick={() => setMode("manual")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                mode === "manual"
+                  ? "bg-white text-ink shadow-sm"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              <Table2 className="h-3.5 w-3.5" />
+              Manual Entry
+            </button>
+            <button
+              type="button"
               onClick={() => setMode("paste")}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                 mode === "paste"
@@ -113,19 +167,37 @@ export function UploadStage({
               }`}
             >
               <ClipboardPaste className="h-3.5 w-3.5" />
-              Paste Lab Text
+              Paste Text
             </button>
           </div>
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={onRunDemo}
-            className="group inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50/90 px-4 py-1.5 text-xs font-semibold text-sage-700 transition hover:border-sage-500/40 hover:bg-sage-100 disabled:opacity-50"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-sage-600 transition-transform group-hover:rotate-12" />
-            Try Interactive Demo Report
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs text-muted shadow-sm">
+              <Languages className="h-3.5 w-3.5 text-sage-600" />
+              <select
+                value={language}
+                onChange={(e) => onLanguageChange(e.target.value as LanguageCode)}
+                aria-label="Output language"
+                className="bg-transparent text-xs font-medium text-ink focus:outline-none"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={onRunDemo}
+              className="group inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50/90 px-4 py-1.5 text-xs font-semibold text-sage-700 transition hover:border-sage-500/40 hover:bg-sage-100 disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-sage-600 transition-transform group-hover:rotate-12" />
+              Try Demo
+            </button>
+          </div>
         </div>
 
         <AnimatePresence mode="wait">
@@ -199,6 +271,97 @@ export function UploadStage({
               <p className="mt-1.5 text-xs text-muted">
                 Supports PDF, PNG, JPG, WEBP up to 15 MB · Encrypted &amp; auto-purged after 24 hours
               </p>
+            </motion.div>
+          ) : mode === "manual" ? (
+            <motion.div
+              key="manual"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="space-y-3"
+            >
+              <div className="space-y-2">
+                <div className="hidden grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid">
+                  <span className="col-span-4">Test Name</span>
+                  <span className="col-span-2">Result</span>
+                  <span className="col-span-2">Unit</span>
+                  <span className="col-span-3">Reference Range</span>
+                  <span className="col-span-1" />
+                </div>
+
+                {manualRows.map((row, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 gap-2 rounded-xl border border-black/[0.06] bg-sage-50/35 p-2.5 sm:grid-cols-12 sm:border-0 sm:bg-transparent sm:p-0"
+                  >
+                    <input
+                      type="text"
+                      placeholder="e.g. Hemoglobin"
+                      value={row.name}
+                      onChange={(e) => updateRow(idx, "name", e.target.value)}
+                      className="rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs text-ink focus:border-sage-500 focus:outline-none sm:col-span-4"
+                    />
+                    <input
+                      type="text"
+                      placeholder="11.4"
+                      value={row.value}
+                      onChange={(e) => updateRow(idx, "value", e.target.value)}
+                      className="rounded-xl border border-sage-200 bg-white px-3 py-2 font-mono text-xs text-ink focus:border-sage-500 focus:outline-none sm:col-span-2"
+                    />
+                    <input
+                      type="text"
+                      placeholder="g/dL"
+                      value={row.unit}
+                      onChange={(e) => updateRow(idx, "unit", e.target.value)}
+                      className="rounded-xl border border-sage-200 bg-white px-3 py-2 font-mono text-xs text-ink focus:border-sage-500 focus:outline-none sm:col-span-2"
+                    />
+                    <input
+                      type="text"
+                      placeholder="12.0 - 15.5"
+                      value={row.range}
+                      onChange={(e) => updateRow(idx, "range", e.target.value)}
+                      className="rounded-xl border border-sage-200 bg-white px-3 py-2 font-mono text-xs text-ink focus:border-sage-500 focus:outline-none sm:col-span-3"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setManualRows((prev) =>
+                          prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev
+                        )
+                      }
+                      aria-label="Remove row"
+                      className="inline-flex items-center justify-center rounded-xl border border-black/[0.06] bg-white p-2 text-muted hover:text-rose-600 sm:col-span-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setManualRows((prev) => [
+                      ...prev,
+                      { name: "", value: "", unit: "", range: "" },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3.5 py-1.5 text-xs font-medium text-sage-700 hover:bg-sage-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add another test
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!manualRows.some((r) => r.name.trim() && r.value.trim())}
+                  onClick={handleManualSubmit}
+                  className="rounded-full bg-sage-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sage-700 disabled:opacity-40"
+                >
+                  Explain Entered Values
+                </button>
+              </div>
             </motion.div>
           ) : (
             <motion.div

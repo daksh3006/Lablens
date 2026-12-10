@@ -136,7 +136,10 @@ export function BiomarkerCard({
             >
               {item.curated_info ? (
                 <div className="mt-2.5 space-y-2 text-xs leading-relaxed text-muted">
-                  <p>{item.curated_info.what_it_measures}</p>
+                  <p>
+                    {item.localized_what_it_measures ||
+                      item.curated_info.what_it_measures}
+                  </p>
                   <p className="text-[11px] text-muted/85">
                     <span className="font-semibold text-ink">Why ordered:</span>{" "}
                     {item.curated_info.why_ordered}

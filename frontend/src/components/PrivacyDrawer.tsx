@@ -70,15 +70,14 @@ export function PrivacyDrawer({
                   <span>AI &amp; OCR Data Handling</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed">
-                  <strong>Groq LLM:</strong> Used strictly for plain-language
-                  summaries and doctor questions, never for flagging or diagnosis.
-                  Groq does not train on API traffic; Zero Data Retention (ZDR) is
-                  supported via Groq Console Data Controls.
+                  <strong>Language Model:</strong> Used strictly for plain-language
+                  summaries and doctor questions, never for flagging or diagnosis,
+                  under a no-training and zero-data-retention (ZDR) policy.
                 </p>
                 <p className="mt-2 text-xs leading-relaxed">
-                  <strong>OCR:</strong> Digital PDFs are parsed locally. Scanned
-                  PDFs/images use AWS Textract, Google Document AI, or local
-                  Tesseract under zero-retention agreements.
+                  <strong>Document Extraction:</strong> Digital PDFs and scanned
+                  reports are processed strictly for text extraction under
+                  zero-retention agreements and discarded after analysis.
                 </p>
               </div>
 

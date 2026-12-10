@@ -35,11 +35,13 @@ class ParsedBiomarker(BaseModel):
     flag: FlagStatus = "unknown"
     range_position: float | None = None
     curated_info: CuratedTestInfo | None = None
+    localized_what_it_measures: str | None = None
 
 
 class ExplanationOutput(BaseModel):
     summary: str
     questions_for_doctor: list[str] = Field(default_factory=list)
+    language: str = "en"
     mode: Literal["groq_hybrid", "safe_template_fallback"]
     guardrail_passed: bool
     guardrail_notes: list[str] = Field(default_factory=list)
@@ -51,6 +53,7 @@ class ReportAnalysisResponse(BaseModel):
     created_at: datetime
     expires_at: datetime
     ocr_engine_used: str
+    language: str = "en"
     is_demo: bool = False
     counts: dict[str, int]
     biomarkers: list[ParsedBiomarker]
@@ -70,3 +73,30 @@ class DeleteReceipt(BaseModel):
 class TextAnalysisRequest(BaseModel):
     report_text: str = Field(..., min_length=10, max_length=100000)
     session_token: str | None = None
+    language: str = "en"
+
+
+class ComparedBiomarker(BaseModel):
+    display_name: str
+    panel: str
+    unit: str | None = None
+    older_value: float
+    older_value_text: str
+    older_flag: FlagStatus
+    newer_value: float
+    newer_value_text: str
+    newer_flag: FlagStatus
+    delta: float
+    percent_change: float | None = None
+    reference_range: ReferenceRange = Field(default_factory=ReferenceRange)
+    trend: Literal["increased", "decreased", "unchanged"]
+
+
+class ComparisonResponse(BaseModel):
+    older_label: str
+    newer_label: str
+    language: str = "en"
+    matched: list[ComparedBiomarker] = Field(default_factory=list)
+    skipped_unit_mismatch: list[str] = Field(default_factory=list)
+    summary: str
+    questions_for_doctor: list[str] = Field(default_factory=list)

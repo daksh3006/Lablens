@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Copy,
@@ -9,8 +9,15 @@ import {
   Sparkles,
   ShieldCheck,
   RotateCcw,
+  Volume2,
+  Square,
+  Download,
+  Printer,
 } from "lucide-react";
-import type { ReportAnalysisResponse } from "@/types/lablens";
+import {
+  LANGUAGE_OPTIONS,
+  type ReportAnalysisResponse,
+} from "@/types/lablens";
 import { BiomarkerCard } from "./BiomarkerCard";
 import { CountUp } from "@/components/reactbits/CountUp";
 
@@ -22,6 +29,17 @@ interface ReportDashboardProps {
 export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
   const [filter, setFilter] = useState<"all" | "attention" | "within">("all");
   const [copied, setCopied] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [ttsSupported, setTtsSupported] = useState(false);
+
+  useEffect(() => {
+    setTtsSupported(typeof window !== "undefined" && "speechSynthesis" in window);
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const attentionCount = report.counts.above + report.counts.below;
 
@@ -40,31 +58,137 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleToggleSpeech = () => {
+    if (!ttsSupported) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+
+    const langOpt = LANGUAGE_OPTIONS.find((l) => l.code === report.language);
+    const fullText = [
+      report.explanation.summary,
+      "Questions you can ask your doctor:",
+      ...report.explanation.questions_for_doctor,
+    ].join(" ");
+
+    const utterance = new SpeechSynthesisUtterance(fullText);
+    if (langOpt) utterance.lang = langOpt.speechLang;
+    utterance.rate = 0.96;
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+
+    window.speechSynthesis.cancel();
+    setSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleExportSummary = () => {
+    const lines: string[] = [
+      "LABLENS — PLAIN-LANGUAGE LAB SUMMARY (FOR CLINICIAN / CAREGIVER)",
+      "================================================================",
+      "",
+      "OVERVIEW",
+      report.explanation.summary,
+      "",
+      `COUNTS: ${report.counts.total} total | ${report.counts.within} within range | ${report.counts.above} above range | ${report.counts.below} below range`,
+      "",
+      "INDIVIDUAL MEASUREMENTS",
+      ...report.biomarkers.map((b) => {
+        const desc =
+          b.localized_what_it_measures ||
+          b.curated_info?.what_it_measures ||
+          "";
+        return `- ${b.display_name}: ${b.value_text} ${b.unit || ""} (Ref: ${
+          b.reference_range.raw || "Not listed"
+        }) -> ${b.flag.toUpperCase()}${desc ? `\n  What it measures: ${desc}` : ""}`;
+      }),
+      "",
+      "QUESTIONS FOR YOUR DOCTOR",
+      ...report.explanation.questions_for_doctor.map((q, i) => `${i + 1}. ${q}`),
+      "",
+      "MEDICAL DISCLAIMER",
+      "This summary is for educational and informational support only. It does not provide a medical diagnosis or treatment advice. Please discuss all results with a qualified healthcare professional.",
+    ];
+
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "lablens-summary.txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       {/* Top Status Strip */}
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-wrap items-center justify-between gap-3"
+        className="flex flex-wrap items-center justify-between gap-3 print:hidden"
       >
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span className="rounded-full bg-white/90 px-3 py-1 font-medium text-ink shadow-sm border border-black/[0.06]">
             {report.is_demo ? "Interactive Sample Report" : "Your Session Report"}
           </span>
-          <span className="rounded-full bg-sage-50 px-3 py-1 font-mono text-[11px] text-sage-700">
-            Engine: {report.ocr_engine_used}
-          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onStartOver}
-          className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Analyze another report
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {ttsSupported && (
+            <button
+              type="button"
+              onClick={handleToggleSpeech}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                speaking
+                  ? "border-sage-500 bg-sage-600 text-white"
+                  : "border-black/10 bg-white text-ink hover:bg-sage-50"
+              }`}
+            >
+              {speaking ? (
+                <>
+                  <Square className="h-3 w-3 fill-current" />
+                  Stop Audio
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-sage-600" />
+                  Listen
+                </>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleExportSummary}
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
+          >
+            <Download className="h-3.5 w-3.5 text-sage-600" />
+            Export .txt
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
+          >
+            <Printer className="h-3.5 w-3.5 text-sage-600" />
+            Print / PDF
+          </button>
+
+          <button
+            type="button"
+            onClick={onStartOver}
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Analyze another
+          </button>
+        </div>
       </motion.div>
 
       {/* Summary + Counts */}
@@ -86,7 +210,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
             <span className="inline-flex items-center gap-1 rounded-full bg-sage-50 px-2.5 py-1 text-[11px] font-medium text-sage-700">
               <ShieldCheck className="h-3.5 w-3.5" />
               {report.explanation.mode === "groq_hybrid"
-                ? "Groq Hybrid · Guardrail Verified"
+                ? "Guardrail Verified"
                 : "Verified Safe Template"}
             </span>
           </div>
@@ -96,8 +220,9 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
           </p>
 
           <p className="mt-4 rounded-xl bg-sage-50/70 px-3.5 py-2.5 text-xs text-muted">
-            Informational only—not a medical diagnosis. Always review your full
-            report with a qualified clinician who knows your medical history.
+            Medical Disclaimer: Informational only—not a medical diagnosis or
+            treatment advice. Always discuss your results with a qualified
+            healthcare professional.
           </p>
         </div>
 
@@ -158,7 +283,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
           <button
             type="button"
             onClick={handleCopyQuestions}
-            className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-xs font-medium text-sage-700 transition hover:bg-sage-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-xs font-medium text-sage-700 transition hover:bg-sage-50 print:hidden"
           >
             {copied ? (
               <>
@@ -196,7 +321,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
             Individual Test Breakdown
           </h2>
 
-          <div className="inline-flex rounded-full border border-black/[0.06] bg-white/80 p-1">
+          <div className="inline-flex rounded-full border border-black/[0.06] bg-white/80 p-1 print:hidden">
             {[
               { id: "all", label: `All (${report.counts.total})` },
               { id: "attention", label: `Outside Range (${attentionCount})` },

@@ -1,5 +1,14 @@
 export type FlagStatus = "within" | "below" | "above" | "unknown";
 export type ReviewStatus = "clinician_reviewed" | "pending_clinician_review";
+export type LanguageCode = "en" | "hi" | "gu" | "es" | "fr";
+
+export const LANGUAGE_OPTIONS: { code: LanguageCode; label: string; speechLang: string }[] = [
+  { code: "en", label: "English", speechLang: "en-US" },
+  { code: "hi", label: "हिन्दी (Hindi)", speechLang: "hi-IN" },
+  { code: "gu", label: "ગુજરાતી (Gujarati)", speechLang: "gu-IN" },
+  { code: "es", label: "Español", speechLang: "es-ES" },
+  { code: "fr", label: "Français", speechLang: "fr-FR" },
+];
 
 export interface ReferenceRange {
   low: number | null;
@@ -30,11 +39,13 @@ export interface ParsedBiomarker {
   flag: FlagStatus;
   range_position: number | null;
   curated_info: CuratedTestInfo | null;
+  localized_what_it_measures?: string | null;
 }
 
 export interface ExplanationOutput {
   summary: string;
   questions_for_doctor: string[];
+  language: string;
   mode: "groq_hybrid" | "safe_template_fallback";
   guardrail_passed: boolean;
   guardrail_notes: string[];
@@ -46,6 +57,7 @@ export interface ReportAnalysisResponse {
   created_at: string;
   expires_at: string;
   ocr_engine_used: string;
+  language: string;
   is_demo: boolean;
   counts: {
     total: number;
@@ -74,4 +86,30 @@ export interface DeleteReceipt {
   database_purged: boolean;
   deleted_at: string;
   message: string;
+}
+
+export interface ComparedBiomarker {
+  display_name: string;
+  panel: string;
+  unit: string | null;
+  older_value: number;
+  older_value_text: string;
+  older_flag: FlagStatus;
+  newer_value: number;
+  newer_value_text: string;
+  newer_flag: FlagStatus;
+  delta: number;
+  percent_change: number | null;
+  reference_range: ReferenceRange;
+  trend: "increased" | "decreased" | "unchanged";
+}
+
+export interface ComparisonResponse {
+  older_label: string;
+  newer_label: string;
+  language: string;
+  matched: ComparedBiomarker[];
+  skipped_unit_mismatch: string[];
+  summary: string;
+  questions_for_doctor: string[];
 }

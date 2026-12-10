@@ -3,7 +3,7 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,12 +12,14 @@ from app.core.logging import logger
 from app.db.database import get_db_session
 from app.db.models import EphemeralReportRow
 from app.models.schemas import (
+    ComparisonResponse,
     DeleteReceipt,
     ExplanationOutput,
     ParsedBiomarker,
     ReportAnalysisResponse,
     TextAnalysisRequest,
 )
+from app.services.comparison import compare_biomarker_lists
 from app.services.explainer import generate_hybrid_explanation
 from app.services.knowledge_base import load_knowledge_base
 from app.services.ocr import OCRUnavailableError, extract_report_text
@@ -109,13 +111,14 @@ async def _run_pipeline_and_store(
     is_demo: bool,
     db: AsyncSession,
     settings: Settings,
+    language: str = "en",
 ) -> ReportAnalysisResponse:
     await purge_expired_reports(db, settings)
 
     _, alias_index = load_knowledge_base()
     cleaned_text = redact_pii_lines(raw_text)
     biomarkers = parse_lab_report(cleaned_text, alias_index)
-    explanation = await generate_hybrid_explanation(biomarkers, settings)
+    explanation = await generate_hybrid_explanation(biomarkers, settings, language=language)
 
     report_id = f"rep_{secrets.token_urlsafe(12)}"
     active_token = session_token or secrets.token_urlsafe(24)
@@ -142,6 +145,7 @@ async def _run_pipeline_and_store(
         created_at=now,
         expires_at=expires_at,
         ocr_engine_used=ocr_engine_used,
+        language=explanation.language,
         is_demo=is_demo,
         counts=_counts_for(biomarkers),
         biomarkers=biomarkers,
@@ -186,6 +190,7 @@ async def privacy_overview(settings: Settings = Depends(get_settings)) -> dict:
 
 @router.post("/reports/demo", response_model=ReportAnalysisResponse)
 async def analyze_demo_report(
+    language: str = Query(default="en"),
     x_session_token: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
@@ -199,6 +204,7 @@ async def analyze_demo_report(
         is_demo=True,
         db=db,
         settings=settings,
+        language=language,
     )
 
 
@@ -218,17 +224,14 @@ async def analyze_pasted_text(
         is_demo=False,
         db=db,
         settings=settings,
+        language=payload.language,
     )
 
 
-@router.post("/reports/analyze", response_model=ReportAnalysisResponse)
-async def analyze_uploaded_report(
-    file: UploadFile = File(...),
-    x_session_token: str | None = Header(default=None),
-    db: AsyncSession = Depends(get_db_session),
-    settings: Settings = Depends(get_settings),
-) -> ReportAnalysisResponse:
-    """Upload a PDF or image lab report, store ephemerally, extract, flag deterministically, and explain safely."""
+async def _validate_and_extract_upload(
+    file: UploadFile,
+    settings: Settings,
+) -> tuple[bytes, str, str, str, str]:
     content_type = (file.content_type or "").lower()
     filename = file.filename or "report"
     if content_type and content_type not in _ALLOWED_MIME and not filename.lower().endswith(
@@ -247,33 +250,113 @@ async def analyze_uploaded_report(
             detail=f"File must be non-empty and smaller than {settings.max_upload_mb} MB.",
         )
 
-    storage = build_storage(settings)
-    expires_at = datetime.now(timezone.utc) + timedelta(hours=settings.auto_purge_hours)
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
-    storage_key = f"ephemeral/{secrets.token_urlsafe(16)}.{ext}"
-    await storage.put_bytes(storage_key, file_bytes, content_type or "application/octet-stream", expires_at)
-
     try:
         ocr_res = extract_report_text(file_bytes, content_type, filename, settings)
     except OCRUnavailableError as exc:
-        await storage.delete_object(storage_key)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
-        await storage.delete_object(storage_key)
         logger.warning("Extraction failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=422,
             detail="Could not extract readable text from this file. Try a clearer image or digital PDF.",
         ) from exc
 
+    return file_bytes, content_type, filename, ocr_res.text, ocr_res.engine_used
+
+
+@router.post("/reports/analyze", response_model=ReportAnalysisResponse)
+async def analyze_uploaded_report(
+    file: UploadFile = File(...),
+    language: str = Form(default="en"),
+    x_session_token: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+) -> ReportAnalysisResponse:
+    """Upload a PDF or image lab report, store ephemerally, extract, flag deterministically, and explain safely."""
+    file_bytes, content_type, filename, extracted_text, engine_used = (
+        await _validate_and_extract_upload(file, settings)
+    )
+
+    storage = build_storage(settings)
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=settings.auto_purge_hours)
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
+    storage_key = f"ephemeral/{secrets.token_urlsafe(16)}.{ext}"
+    await storage.put_bytes(storage_key, file_bytes, content_type or "application/octet-stream", expires_at)
+
     return await _run_pipeline_and_store(
-        raw_text=ocr_res.text,
-        ocr_engine_used=ocr_res.engine_used,
+        raw_text=extracted_text,
+        ocr_engine_used=engine_used,
         storage_key=storage_key,
         session_token=x_session_token,
         is_demo=False,
         db=db,
         settings=settings,
+        language=language,
+    )
+
+
+_DEMO_OLDER_COMPARE = """
+Hemoglobin | 10.8 | g/dL | 12.0 - 15.5
+WBC | 7.1 | 10^3/uL | 4.0 - 11.0
+Glucose | 118 | mg/dL | 70 - 99
+HbA1c | 6.1 | % | 4.0 - 5.6
+LDL Cholesterol | 132 | mg/dL | < 100
+Vitamin D (25-OH) | 18 | ng/mL | 30 - 100
+""".strip()
+
+_DEMO_NEWER_COMPARE = """
+Hemoglobin | 12.1 | g/dL | 12.0 - 15.5
+WBC | 6.8 | 10^3/uL | 4.0 - 11.0
+Glucose | 104 | mg/dL | 70 - 99
+HbA1c | 5.7 | % | 4.0 - 5.6
+LDL Cholesterol | 110 | mg/dL | < 100
+Vitamin D (25-OH) | 31 | ng/mL | 30 - 100
+""".strip()
+
+
+@router.post("/reports/compare", response_model=ComparisonResponse)
+async def compare_two_reports(
+    file_a: UploadFile | None = File(default=None),
+    file_b: UploadFile | None = File(default=None),
+    text_a: str | None = Form(default=None),
+    text_b: str | None = Form(default=None),
+    older_label: str = Form(default="Earlier Report"),
+    newer_label: str = Form(default="Recent Report"),
+    language: str = Form(default="en"),
+    use_demo: bool = Form(default=False),
+    settings: Settings = Depends(get_settings),
+) -> ComparisonResponse:
+    """Compare two lab reports from different dates where test names and units match."""
+    if use_demo:
+        raw_a = _DEMO_OLDER_COMPARE
+        raw_b = _DEMO_NEWER_COMPARE
+        older_label = older_label or "3 Months Ago"
+        newer_label = newer_label or "Today"
+    else:
+        if file_a is not None:
+            _, _, _, raw_a, _ = await _validate_and_extract_upload(file_a, settings)
+        elif text_a and text_a.strip():
+            raw_a = text_a
+        else:
+            raise HTTPException(status_code=400, detail="Please provide the earlier report (file or text).")
+
+        if file_b is not None:
+            _, _, _, raw_b, _ = await _validate_and_extract_upload(file_b, settings)
+        elif text_b and text_b.strip():
+            raw_b = text_b
+        else:
+            raise HTTPException(status_code=400, detail="Please provide the newer report (file or text).")
+
+    _, alias_index = load_knowledge_base()
+    older_items = parse_lab_report(redact_pii_lines(raw_a), alias_index)
+    newer_items = parse_lab_report(redact_pii_lines(raw_b), alias_index)
+
+    return compare_biomarker_lists(
+        older=older_items,
+        newer=newer_items,
+        older_label=older_label.strip() or "Earlier Report",
+        newer_label=newer_label.strip() or "Recent Report",
+        language=language,
     )
 
 

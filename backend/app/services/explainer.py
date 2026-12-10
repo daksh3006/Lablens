@@ -5,10 +5,19 @@ from app.core.logging import logger
 from app.models.schemas import ExplanationOutput, ParsedBiomarker
 from app.services.guardrail import run_output_guardrail
 
+SUPPORTED_LANGUAGES: dict[str, str] = {
+    "en": "English",
+    "hi": "Hindi",
+    "gu": "Gujarati",
+    "es": "Spanish",
+    "fr": "French",
+}
+
 
 def build_safe_template_explanation(
     biomarkers: list[ParsedBiomarker],
     notes: list[str] | None = None,
+    language: str = "en",
 ) -> ExplanationOutput:
     """Deterministic, clinician-safe fallback summary and question generator."""
     total = len(biomarkers)
@@ -28,6 +37,7 @@ def build_safe_template_explanation(
         return ExplanationOutput(
             summary=summary,
             questions_for_doctor=questions,
+            language=language,
             mode="safe_template_fallback",
             guardrail_passed=True,
             guardrail_notes=notes or [],
@@ -69,6 +79,7 @@ def build_safe_template_explanation(
     return ExplanationOutput(
         summary=summary,
         questions_for_doctor=questions[:4],
+        language=language,
         mode="safe_template_fallback",
         guardrail_passed=True,
         guardrail_notes=notes or [],
@@ -78,13 +89,16 @@ def build_safe_template_explanation(
 async def generate_hybrid_explanation(
     biomarkers: list[ParsedBiomarker],
     settings: Settings,
+    language: str = "en",
 ) -> ExplanationOutput:
     """Generate a calm summary and doctor questions via Groq, constrained by curated KB + guardrail."""
+    lang_code = language if language in SUPPORTED_LANGUAGES else "en"
+    lang_name = SUPPORTED_LANGUAGES[lang_code]
+
     if not biomarkers or not settings.groq_api_key:
         reason = "groq_key_not_configured" if not settings.groq_api_key else "no_biomarkers"
-        return build_safe_template_explanation(biomarkers, notes=[reason])
+        return build_safe_template_explanation(biomarkers, notes=[reason], language=lang_code)
 
-    # Build strictly factual, PII-free payload for Groq
     structured_context = []
     for b in biomarkers:
         structured_context.append(
@@ -103,14 +117,24 @@ async def generate_hybrid_explanation(
             }
         )
 
+    translate_instruction = (
+        ""
+        if lang_code == "en"
+        else (
+            f'  "translated_what_it_measures": object mapping each exact "test" name to a faithful, plain-language {lang_name} translation of its curated_what_it_measures text.\n'
+        )
+    )
+
     system_prompt = (
         "You are Lablens, a calm, reassuring medical report translator. "
         "You NEVER diagnose conditions, NEVER name medications or treatments, NEVER tell users to ignore results or 'don't worry', "
         "and NEVER change the deterministic_flag values ('within', 'below', 'above', 'unknown'). "
         "Use ONLY the provided deterministic_flag and curated_what_it_measures facts. "
+        f"Write all user-facing strings in {lang_name}. "
         "Return strict JSON with keys:\n"
-        '  "summary": string (2-4 calm, plain-language sentences summarizing what is within range vs outside range, encouraging clinician review),\n'
-        '  "questions_for_doctor": array of 3-4 respectful, specific, non-alarmist questions the patient can ask their doctor.'
+        f'  "summary": string (2-4 calm, plain-language sentences in {lang_name} summarizing what is within range vs outside range, encouraging clinician review),\n'
+        f'  "questions_for_doctor": array of 3-4 respectful, specific, non-alarmist questions in {lang_name} the patient can ask their doctor'
+        + (",\n" + translate_instruction if translate_instruction else ".")
     )
 
     user_prompt = json.dumps({"biomarkers": structured_context}, ensure_ascii=False)
@@ -125,7 +149,7 @@ async def generate_hybrid_explanation(
         response = await client.chat.completions.create(
             model=settings.groq_model,
             temperature=0.2,
-            max_tokens=550,
+            max_tokens=1100 if lang_code != "en" else 550,
             response_format={"type": "json_object"},
             messages=[
                 {"role": "system", "content": system_prompt},
@@ -143,21 +167,29 @@ async def generate_hybrid_explanation(
 
         if not summary or not questions:
             return build_safe_template_explanation(
-                biomarkers, notes=["empty_groq_output_fallback"]
+                biomarkers, notes=["empty_groq_output_fallback"], language=lang_code
             )
 
         guard = await run_output_guardrail(summary, questions, settings)
         if not guard.passed:
             logger.warning("Output guardrail blocked LLM response: %s", guard.reasons)
             fallback = build_safe_template_explanation(
-                biomarkers, notes=["guardrail_triggered", *guard.reasons]
+                biomarkers, notes=["guardrail_triggered", *guard.reasons], language=lang_code
             )
             fallback.guardrail_passed = False
             return fallback
 
+        if lang_code != "en" and isinstance(payload.get("translated_what_it_measures"), dict):
+            translations = payload["translated_what_it_measures"]
+            for b in biomarkers:
+                t_val = translations.get(b.display_name)
+                if isinstance(t_val, str) and t_val.strip():
+                    b.localized_what_it_measures = t_val.strip()
+
         return ExplanationOutput(
             summary=summary,
             questions_for_doctor=questions,
+            language=lang_code,
             mode="groq_hybrid",
             guardrail_passed=True,
             guardrail_notes=[],
@@ -165,5 +197,7 @@ async def generate_hybrid_explanation(
     except Exception as exc:
         logger.warning("Groq explanation fallback (%s)", type(exc).__name__)
         return build_safe_template_explanation(
-            biomarkers, notes=[f"llm_error_fallback:{type(exc).__name__}"]
+            biomarkers,
+            notes=[f"llm_error_fallback:{type(exc).__name__}"],
+            language=lang_code,
         )
