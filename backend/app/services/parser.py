@@ -14,7 +14,7 @@ _PII_LINE_RE = re.compile(
     r"phone|mobile|email|address|referred\s*by|rererred\s*by|sample\s*coll|collection\s*on|"
     r"reporting\s*date|barcode|lab\s*no|test\s*id|digitally\s*signed|gnu\s*public\s*key|"
     r"smith,|workplacelabreport|visit:|autov[ií]a|las\s+palmas|spain\b|vadodara|gujarat|india\b|"
-    r"shrenik\s+park|home\s+collection|not\s+for\s+medico|billing\s+software|path\s+lab|dr\.\s)\b",
+    r"shrenik\s+park|home\s+collection|[nl]ot\s+for\s+medico|.*\bmedico\s*legal\s*purpose|page\s+\d+\s+of\s+\d+|billing\s+software|path\s+lab|dr\.\s)\b",
     re.IGNORECASE,
 )
 _HEADER_NOISE_RE = re.compile(
@@ -48,7 +48,7 @@ _NAME_VAL_RANGE_UNIT_RE = re.compile(
     rf"^(?P<name>[A-Za-z][A-Za-z0-9\s/(),.\-%#]{{1,55}}?)\s+"
     rf"(?P<value>-?\d+(?:\.\d+)?)(?P<flag>[HL]{{1,2}})?\s+"
     rf"(?P<range>{_RANGE_PATTERN})"
-    rf"(?:\s+(?P<unit>{_UNIT_TOKEN}))?$",
+    rf"(?:\s+(?P<unit>{_UNIT_TOKEN}))?(?:\s*[)|.;]+)?$",
     re.IGNORECASE,
 )
 
@@ -98,6 +98,7 @@ _OCR_SPACED_EXP_UNIT_RE = re.compile(r"\b(10\^\d+)\s+(/[\wµμ.]+)\b", re.IGNORE
 _OCR_TRAILING_DOT_RE = re.compile(r"(\d+(?:\.\d+)?)\.(?=\s+/)")
 _OCR_EU_MM_RE = re.compile(r"/eu\.?mm\b", re.IGNORECASE)
 _OCR_GDT_RE = re.compile(r"\bg/dt\b", re.IGNORECASE)
+_OCR_SPACED_MINUS_RE = re.compile(r"(?<=[A-Za-z)])\s+-\s+(?=\d)")
 
 
 _UNIT_CASE_MAP: dict[str, str] = {
@@ -160,6 +161,7 @@ def _clean_ocr_line(line: str) -> str:
     s = _OCR_TRAILING_DOT_RE.sub(r"\1", s)
     s = _OCR_EU_MM_RE.sub("/cu.mm", s)
     s = _OCR_GDT_RE.sub("g/dL", s)
+    s = _OCR_SPACED_MINUS_RE.sub(" -", s)
     s = _OCR_LEADING_NOISE_RE.sub("", s)
     return s.strip()
 

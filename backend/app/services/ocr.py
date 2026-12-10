@@ -261,16 +261,16 @@ def _preprocess_for_ocr(img):
             (gray.width * scale, gray.height * scale),
             Image.Resampling.LANCZOS,
         )
-    if max(gray.width, gray.height) > 2600:
-        gray.thumbnail((2600, 2600), Image.Resampling.LANCZOS)
+    if max(gray.width, gray.height) > 3100:
+        gray.thumbnail((3100, 3100), Image.Resampling.LANCZOS)
     contrasted = ImageOps.autocontrast(gray, cutoff=0)
-    # Darken mid-tone colored text (e.g. orange values ~135) while keeping white paper >=232 crisp white
+    # Darken mid-tone colored text (e.g. orange values ~135-170) while keeping paper >=232 crisp white
     def _tone_curve(p: int) -> int:
         if p > 232:
             return 255
-        if p >= 200:
+        if p >= 215:
             return p
-        return max(0, int(((p / 200.0) ** 2.2) * 200))
+        return max(0, int(((p / 215.0) ** 3.0) * 215))
 
     return contrasted.point(_tone_curve)
 
