@@ -85,8 +85,14 @@ _UNITS_HINT_RE = re.compile(
     r"mm/hr|mosm/kg|ml/min.*)$",
     re.IGNORECASE,
 )
-_OCR_EXP_UNIT_RE = re.compile(r"\b10\s*%\s*([36])\s*f?\s*/?\s*uL\b", re.IGNORECASE)
+_OCR_EXP_UNIT_RE = re.compile(
+    r"(?:\b10\s*[%^°*]\s*([36])\s*[f/]?\s*[uµμ]L|\b10\s*([36])\s*(?:f|/)\s*[uµμ]L)\b",
+    re.IGNORECASE,
+)
+_OCR_EXP_CELLS_RE = re.compile(r"\b10\s*(?:[%^°*]|4)\s*3\s*cells\s*/\s*[uµμ]L\b", re.IGNORECASE)
 _OCR_SPACED_EXP_UNIT_RE = re.compile(r"\b(10\^\d+)\s+(/[\wµμ.]+)\b", re.IGNORECASE)
+_OCR_TRAILING_DOT_RE = re.compile(r"(\d+(?:\.\d+)?)\.(?=\s+/)")
+_OCR_EU_MM_RE = re.compile(r"/eu\.?mm\b", re.IGNORECASE)
 
 
 _UNIT_CASE_MAP: dict[str, str] = {
@@ -132,13 +138,21 @@ def _normalize_unit_casing(unit: str | None) -> str | None:
     return _UNIT_CASE_MAP.get(cleaned.lower(), cleaned)
 
 
-_OCR_LEADING_NOISE_RE = re.compile(r"^(?:[a-zA-Z]{1,2}[.)]|QO\.?|ae|T)\s+")
+_OCR_LEADING_NOISE_RE = re.compile(
+    r"^(?:[a-zA-Z]{1,2}[.)]|QO\.?|ae|T|(?:me|al|oO|oo|x|ben|Be)(?=\s+[A-Z]))\s+"
+)
 
 
 def _clean_ocr_line(line: str) -> str:
     """Fix common deterministic OCR punctuation artifacts in lab lines."""
-    s = _OCR_EXP_UNIT_RE.sub(r"10^\1/uL", line.strip())
+    s = _OCR_EXP_UNIT_RE.sub(
+        lambda m: f"10^{m.group(1) or m.group(2)}/uL",
+        line.strip(),
+    )
+    s = _OCR_EXP_CELLS_RE.sub("10^3cells/uL", s)
     s = _OCR_SPACED_EXP_UNIT_RE.sub(r"\1\2", s)
+    s = _OCR_TRAILING_DOT_RE.sub(r"\1", s)
+    s = _OCR_EU_MM_RE.sub("/cu.mm", s)
     s = _OCR_LEADING_NOISE_RE.sub("", s)
     return s.strip()
 
@@ -417,7 +431,10 @@ def merge_dual_ocr_results(
 
         t_unit = (t.unit or "").strip()
         v_unit = (v.unit or "").strip()
-        if t_unit.lower() != v_unit.lower():
+        if t.matched_test_id in _UNITLESS_TEST_IDS and (not t_unit or not v_unit):
+            # Ratio tests do not have units; ignore spurious unit text from a single reader
+            t.unit = None
+        elif t_unit.lower() != v_unit.lower():
             t_valid = bool(t_unit and _UNITS_HINT_RE.match(t_unit))
             v_valid = bool(v_unit and _UNITS_HINT_RE.match(v_unit))
             if v_valid and not t_valid:

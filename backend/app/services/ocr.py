@@ -220,34 +220,38 @@ def _preprocess_for_ocr(img):
         gray = ImageChops.darker(ImageChops.darker(r, g), b)
     else:
         gray = oriented.convert("L")
-    scale = max(1, min(3, round(1600 / max(1, gray.width))))
+    scale = max(1, min(3, round(2000 / max(1, gray.width))))
     if scale > 1:
         gray = gray.resize(
             (gray.width * scale, gray.height * scale),
             Image.Resampling.LANCZOS,
         )
-    if max(gray.width, gray.height) > 1800:
-        gray.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
-    contrasted = ImageOps.autocontrast(gray, cutoff=1)
-    # Whiten light watermarks and tinted stripes while keeping text dark
-    return contrasted.point(lambda p: 255 if p > 185 else p)
+    if max(gray.width, gray.height) > 2200:
+        gray.thumbnail((2200, 2200), Image.Resampling.LANCZOS)
+    contrasted = ImageOps.autocontrast(gray, cutoff=0)
+    # Whiten only very faint paper background while keeping thin decimal points and hyphens solid
+    return contrasted.point(lambda p: 255 if p > 222 else p)
 
 
 def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
-    """Normalize orientation, resize oversized images, and encode under Groq Vision size limits."""
+    """Normalize orientation, resize oversized images, and encode quickly under Groq Vision limits."""
     from PIL import Image, ImageOps
 
     img = ImageOps.exif_transpose(Image.open(io.BytesIO(img_bytes))).convert("RGB")
-    max_dim = 2000
+    max_dim = 1800
     if max(img.width, img.height) > max_dim:
         img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
 
     buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
-    mime = "image/png"
+    if img.width <= 700:
+        img.save(buf, format="PNG", compress_level=3)
+        mime = "image/png"
+    else:
+        img.save(buf, format="JPEG", quality=92)
+        mime = "image/jpeg"
     if buf.tell() > 2_500_000:
         buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=88, optimize=True)
+        img.save(buf, format="JPEG", quality=85)
         mime = "image/jpeg"
     return mime, base64.b64encode(buf.getvalue()).decode("ascii")
 
@@ -259,7 +263,7 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
 
     client = Groq(
         api_key=settings.groq_api_key,
-        timeout=settings.groq_timeout_seconds,
+        timeout=max(settings.groq_timeout_seconds, 28.0),
     )
     prompt = (
         "Transcribe ONLY the laboratory test rows from this image strictly one printed horizontal line at a time.\n"
@@ -399,15 +403,19 @@ def extract_report_text(
                 f_tess = pool.submit(_extract_with_tesseract, images)
                 f_vis = pool.submit(_extract_with_groq_vision, images, settings)
                 try:
-                    vision_text = f_vis.result(timeout=settings.groq_timeout_seconds + 5)
+                    vision_text = f_vis.result(timeout=max(settings.groq_timeout_seconds + 12, 35))
                 except Exception as exc:
-                    logger.warning("Groq Vision OCR failed in dual mode (%s)", type(exc).__name__)
+                    logger.warning(
+                        "Groq Vision OCR failed in dual mode (%s: %s)",
+                        type(exc).__name__,
+                        str(exc)[:180],
+                    )
                 try:
-                    tess_text = f_tess.result(timeout=22.0)
+                    tess_text = f_tess.result(timeout=28.0)
                 except FuturesTimeout:
                     logger.warning("Tesseract OCR timed out in dual mode; continuing with Vision OCR")
                 except Exception as exc:
-                    logger.warning("Tesseract OCR failed in dual mode (%s)", type(exc).__name__)
+                    logger.warning("Tesseract OCR failed in dual mode (%s: %s)", type(exc).__name__, str(exc)[:180])
 
             if tess_text and vision_text:
                 return OCRResult(

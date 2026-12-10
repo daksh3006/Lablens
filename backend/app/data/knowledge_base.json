@@ -288,7 +288,7 @@
   {
     "test_id": "rdw_sd",
     "display_name": "Red Cell Distribution Width (RDW-SD)",
-    "aliases": ["rdw-sd", "rdw sd", "row-sd", "row sd"],
+    "aliases": ["rdw-sd", "rdw sd", "row-sd", "row sd", "rdow-sd", "rdow sd"],
     "panel": "Complete Blood Count (CBC)",
     "what_it_measures": "Measures the variation in red blood cell size in femtoliters (fL) rather than as a percentage.",
     "why_ordered": "Provides an additional look at red blood cell size uniformity in a CBC.",
@@ -607,7 +607,7 @@
   {
     "test_id": "pdw",
     "display_name": "Platelet Distribution Width (PDW)",
-    "aliases": ["pdw", "platelet distribution width"],
+    "aliases": ["pdw", "pow", "platelet distribution width"],
     "panel": "Complete Blood Count (CBC)",
     "what_it_measures": "Measures variation in platelet size across your blood sample.",
     "why_ordered": "Reported alongside platelet count and MPV in a complete blood count.",
