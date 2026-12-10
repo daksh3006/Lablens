@@ -288,3 +288,20 @@ def test_printed_hl_flag_disagreement_triggers_verify():
     assert len(items) == 1
     assert items[0].flag == "verify"
     assert items[0].needs_verification is True
+
+
+def test_unflagged_outlier_and_unitless_ratio_trigger_verify():
+    _, alias_index = load_knowledge_base()
+    raw = (
+        "SODIUM 134L MMOL/L 136-146\n"
+        "GOT (AST) 29 U/L 30-65\n"
+        "B/C RATIO 21H MG/DL 8.7-10.2\n"
+    )
+    items = parse_lab_report(raw, alias_index)
+    by_id = {item.matched_test_id: item for item in items}
+
+    assert by_id["sodium"].flag == "below"
+    assert by_id["ast"].flag == "verify"
+    assert by_id["ast"].needs_verification is True
+    assert by_id["bun_creatinine_ratio"].flag == "verify"
+    assert by_id["bun_creatinine_ratio"].needs_verification is True

@@ -345,4 +345,17 @@ def parse_lab_report(
                 seen_names.add(dedup_key)
                 results.append(item)
 
+    # Cross-check: if this report prints its own H/L flags, an unflagged above/below row is suspicious.
+    uses_flags = any(b.printed_flag for b in results)
+    if uses_flags:
+        for b in results:
+            if b.flag in ("above", "below") and not b.printed_flag and not b.needs_verification:
+                b.flag = "verify"
+                b.needs_verification = True
+                b.range_position = None
+                b.verification_reason = (
+                    "The report prints its own H/L flags, but none was printed "
+                    "for this row. Please check the range against your paper report."
+                )
+
     return results

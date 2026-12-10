@@ -69,6 +69,7 @@ export interface UIStrings {
   flagBelow: string;
   flagUnknown: string;
   flagVerify: string;
+  labFlagLabel: string;
   sourceLineLabel: string;
   refLabel: string;
   notListed: string;
@@ -180,6 +181,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     flagBelow: "Below Range",
     flagUnknown: "Range Not Listed",
     flagVerify: "Please Verify",
+    labFlagLabel: "Lab flag:",
     sourceLineLabel: "Extracted line:",
     refLabel: "Ref:",
     notListed: "Not listed",
@@ -292,6 +294,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     flagBelow: "सीमा से नीचे",
     flagUnknown: "सीमा दर्ज नहीं",
     flagVerify: "कृपया जांचें",
+    labFlagLabel: "लैब चिह्न:",
     sourceLineLabel: "पढ़ी गई पंक्ति:",
     refLabel: "संदर्भ:",
     notListed: "उपलब्ध नहीं",
@@ -404,6 +407,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     flagBelow: "મર્યાદાથી નીચે",
     flagUnknown: "મર્યાદા ઉપલબ્ધ નથી",
     flagVerify: "કૃપા કરીને ચકાસો",
+    labFlagLabel: "લેબ ચિહ્ન:",
     sourceLineLabel: "વાંચેલી લાઇન:",
     refLabel: "સંદર્ભ:",
     notListed: "ઉપલબ્ધ નથી",
@@ -516,6 +520,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     flagBelow: "Por debajo",
     flagUnknown: "Rango no listado",
     flagVerify: "Por verificar",
+    labFlagLabel: "Marca del lab:",
     sourceLineLabel: "Línea extraída:",
     refLabel: "Ref:",
     notListed: "No indicado",
@@ -628,6 +633,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     flagBelow: "En dessous",
     flagUnknown: "Norme non indiquée",
     flagVerify: "À vérifier",
+    labFlagLabel: "Marqueur labo :",
     sourceLineLabel: "Ligne extraite :",
     refLabel: "Réf :",
     notListed: "Non indiqué",

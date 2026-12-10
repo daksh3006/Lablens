@@ -110,6 +110,11 @@ export function BiomarkerCard({
             {item.unit && (
               <span className="font-mono text-xs text-muted">{item.unit}</span>
             )}
+            {item.printed_flag && (
+              <span className="ml-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                {t.labFlagLabel} {item.printed_flag}
+              </span>
+            )}
           </div>
           <span className="font-mono text-xs text-muted">
             {t.refLabel} {item.reference_range.raw || t.notListed}

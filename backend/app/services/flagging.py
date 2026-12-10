@@ -255,10 +255,19 @@ _SANITY_RULES: dict[str, dict] = {
         "tight": True,
     },
     "bun_creatinine_ratio": {
-        "units": set(),
+        "units": {"ratio"},
+        "unitless": True,
         "primary_unit": "",
         "ref_high_min": 10.0,
         "ref_low_max": 30.0,
+        "tight": False,
+    },
+    "risk_ratio": {
+        "units": {"ratio"},
+        "unitless": True,
+        "primary_unit": "",
+        "ref_high_min": 1.0,
+        "ref_low_max": 20.0,
         "tight": False,
     },
 }
@@ -285,6 +294,9 @@ def check_biomarker_sanity(
 
     rule = _SANITY_RULES[test_id]
     norm_unit = (unit or "").strip().lower().replace("μ", "µ")
+
+    if norm_unit and rule.get("unitless") and norm_unit not in rule["units"]:
+        return True, f"This ratio test does not normally use '{unit}', so that unit may be from an adjacent row."
 
     if norm_unit and rule["units"] and norm_unit not in rule["units"]:
         return True, f"Unit '{unit}' is unusual for this test and may be from an adjacent row."

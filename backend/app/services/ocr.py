@@ -208,20 +208,20 @@ def _find_tesseract_cmd() -> str | None:
 
 
 def _preprocess_for_ocr(img):
-    """Correct EXIF orientation, normalize size for low-memory Tesseract, and boost contrast."""
-    from PIL import Image, ImageEnhance, ImageOps
+    """Correct EXIF orientation, upscale small screenshots, cap oversized photos, and boost contrast."""
+    from PIL import Image, ImageOps
 
     oriented = ImageOps.exif_transpose(img)
-    gray = ImageOps.grayscale(oriented)
-    if gray.width < 1000:
+    gray = oriented.convert("L")
+    scale = max(1, min(4, round(2200 / max(1, gray.width))))
+    if scale > 1:
         gray = gray.resize(
-            (gray.width * 2, gray.height * 2),
+            (gray.width * scale, gray.height * scale),
             Image.Resampling.LANCZOS,
         )
-    elif max(gray.width, gray.height) > 2000:
-        gray.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
-    gray = ImageEnhance.Contrast(gray).enhance(1.6)
-    return gray
+    elif max(gray.width, gray.height) > 2400:
+        gray.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+    return ImageOps.autocontrast(gray)
 
 
 def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
@@ -318,7 +318,7 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
 
 
 def _extract_with_tesseract(image_bytes_list: list[bytes]) -> str:
-    """Use local Tesseract OCR with coordinate-grouped row alignment."""
+    """Use local Tesseract OCR in line-preserving --psm 6 mode."""
     tesseract_cmd = _find_tesseract_cmd()
     if not tesseract_cmd:
         raise OCRUnavailableError(
@@ -326,7 +326,6 @@ def _extract_with_tesseract(image_bytes_list: list[bytes]) -> str:
         )
     import pytesseract
     from PIL import Image
-    from pytesseract import Output
 
     pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
     os.environ.setdefault("OMP_THREAD_LIMIT", "1")
@@ -334,37 +333,10 @@ def _extract_with_tesseract(image_bytes_list: list[bytes]) -> str:
     for img_bytes in image_bytes_list:
         img = Image.open(io.BytesIO(img_bytes))
         processed = _preprocess_for_ocr(img)
-        data = pytesseract.image_to_data(
-            processed, config="--oem 1 --psm 6", output_type=Output.DICT
-        )
-        tokens: list[tuple[float, float, float, str]] = []
-        heights: list[float] = []
-        n = len(data.get("text", []))
-        for i in range(n):
-            txt = str(data["text"][i] or "").strip()
-            if not txt:
-                continue
-            x0 = float(data["left"][i])
-            w = float(data["width"][i])
-            top = float(data["top"][i])
-            h = float(data["height"][i])
-            if w <= 0 or h <= 0:
-                continue
-            tokens.append((x0, x0 + w, top + h / 2.0, txt))
-            heights.append(h)
-
-        if tokens:
-            heights.sort()
-            median_h = heights[len(heights) // 2]
-            row_lines = _group_tokens_into_rows(
-                tokens,
-                y_tol=max(8.0, median_h * 0.6),
-                gap_threshold=max(18.0, median_h * 1.35),
-            )
-            texts.append("\n".join(row_lines))
-        else:
-            texts.append(pytesseract.image_to_string(processed, config="--oem 1 --psm 6"))
-    return "\n".join(t for t in texts if t).strip()
+        text = pytesseract.image_to_string(processed, config="--oem 1 --psm 6")
+        if text.strip():
+            texts.append(text.strip())
+    return "\n".join(texts).strip()
 
 
 def _select_ocr_provider(settings: Settings) -> str:
