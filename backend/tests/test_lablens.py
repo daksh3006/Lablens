@@ -1,0 +1,105 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.services.flagging import compute_deterministic_flag, parse_reference_range
+from app.services.guardrail import check_deterministic_guardrail
+from app.services.knowledge_base import load_knowledge_base
+from app.services.parser import parse_lab_report, redact_pii_lines
+
+
+def test_deterministic_flagging_ranges():
+    between = parse_reference_range("12.0 - 15.5")
+    assert compute_deterministic_flag(11.4, between)[0] == "below"
+    assert compute_deterministic_flag(13.2, between)[0] == "within"
+    assert compute_deterministic_flag(16.1, between)[0] == "above"
+
+    upper_only = parse_reference_range("< 100")
+    assert compute_deterministic_flag(92.0, upper_only)[0] == "within"
+    assert compute_deterministic_flag(118.0, upper_only)[0] == "above"
+
+    lower_only = parse_reference_range("> 40")
+    assert compute_deterministic_flag(35.0, lower_only)[0] == "below"
+    assert compute_deterministic_flag(52.0, lower_only)[0] == "within"
+
+
+def test_parser_and_pii_redaction():
+    _, alias_index = load_knowledge_base()
+    raw = (
+        "Patient Name: Jane Doe\n"
+        "Phone: +91 9876543210\n"
+        "Hemoglobin | 11.4 | g/dL | 12.0 - 15.5\n"
+        "Glucose: 112 mg/dL (70 - 99)\n"
+    )
+    cleaned = redact_pii_lines(raw)
+    assert "Jane Doe" not in cleaned
+    assert "9876543210" not in cleaned
+
+    items = parse_lab_report(cleaned, alias_index)
+    assert len(items) == 2
+    assert items[0].matched_test_id == "hemoglobin"
+    assert items[0].flag == "below"
+    assert items[1].matched_test_id == "glucose"
+    assert items[1].flag == "above"
+
+
+def test_cbc_range_before_unit_and_differentials():
+    _, alias_index = load_knowledge_base()
+    raw = (
+        "Name Ana Betz Patient ID PAC001\n"
+        "Hemoglobin 12 11.0 - 16.0 g/dL\n"
+        "RBC 3.3 3.5-5.50 10^6/uL\n"
+        "HCT 36 37.0-50.0 %\n"
+        "LYM% 30 20-45 %\n"
+        "LYM# 2 1.5-4.0 10^3/uL\n"
+        "ESR 2 Up to 15 mm/hr\n"
+    )
+    cleaned = redact_pii_lines(raw)
+    assert "Ana Betz" not in cleaned
+    items = parse_lab_report(cleaned, alias_index)
+    assert len(items) == 6
+    by_id = {i.matched_test_id: i for i in items}
+    assert by_id["rbc"].flag == "below"
+    assert by_id["hematocrit"].flag == "below"
+    assert by_id["lymphocytes_pct"].flag == "within"
+    assert by_id["lymphocytes_abs"].flag == "within"
+    assert by_id["esr"].flag == "within"
+
+
+def test_guardrail_blocks_unsafe_language():
+    assert check_deterministic_guardrail("Your hemoglobin is below the reference range.").passed
+    assert not check_deterministic_guardrail("This means you have anemia.").passed
+    assert not check_deterministic_guardrail("You should start taking metformin 500 mg.").passed
+    assert not check_deterministic_guardrail("Don't worry, you can ignore this result.").passed
+
+
+def test_api_demo_and_hard_delete():
+    with TestClient(app) as client:
+        res = client.post("/api/reports/demo")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["counts"]["total"] >= 10
+        assert body["counts"]["below"] >= 1
+        assert body["counts"]["above"] >= 1
+
+        report_id = body["report_id"]
+        token = body["session_token"]
+
+        get_res = client.get(
+            f"/api/reports/{report_id}",
+            headers={"X-Session-Token": token},
+        )
+        assert get_res.status_code == 200
+
+        del_res = client.delete(
+            f"/api/reports/{report_id}",
+            headers={"X-Session-Token": token},
+        )
+        assert del_res.status_code == 200
+        assert del_res.json()["deleted"] is True
+
+        after_del = client.get(
+            f"/api/reports/{report_id}",
+            headers={"X-Session-Token": token},
+        )
+        assert after_del.status_code == 404

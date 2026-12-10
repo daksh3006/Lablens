@@ -1,0 +1,239 @@
+"use client";
+
+import { useState } from "react";
+import { motion } from "framer-motion";
+import {
+  Copy,
+  Check,
+  MessageSquareHeart,
+  Sparkles,
+  ShieldCheck,
+  RotateCcw,
+} from "lucide-react";
+import type { ReportAnalysisResponse } from "@/types/lablens";
+import { BiomarkerCard } from "./BiomarkerCard";
+import { CountUp } from "@/components/reactbits/CountUp";
+
+interface ReportDashboardProps {
+  report: ReportAnalysisResponse;
+  onStartOver: () => void;
+}
+
+export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
+  const [filter, setFilter] = useState<"all" | "attention" | "within">("all");
+  const [copied, setCopied] = useState(false);
+
+  const attentionCount = report.counts.above + report.counts.below;
+
+  const filteredBiomarkers = report.biomarkers.filter((b) => {
+    if (filter === "attention") return b.flag === "above" || b.flag === "below";
+    if (filter === "within") return b.flag === "within";
+    return true;
+  });
+
+  const handleCopyQuestions = async () => {
+    const text = report.explanation.questions_for_doctor
+      .map((q, idx) => `${idx + 1}. ${q}`)
+      .join("\n");
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      {/* Top Status Strip */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span className="rounded-full bg-white/90 px-3 py-1 font-medium text-ink shadow-sm border border-black/[0.06]">
+            {report.is_demo ? "Interactive Sample Report" : "Your Session Report"}
+          </span>
+          <span className="rounded-full bg-sage-50 px-3 py-1 font-mono text-[11px] text-sage-700">
+            Engine: {report.ocr_engine_used}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onStartOver}
+          className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Analyze another report
+        </button>
+      </motion.div>
+
+      {/* Summary + Counts */}
+      <motion.section
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45 }}
+        className="grid gap-5 lg:grid-cols-3"
+      >
+        {/* Calm Summary */}
+        <div className="rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft backdrop-blur lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-sage-600" />
+              <h2 className="text-lg font-semibold text-ink">
+                Plain-Language Overview
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sage-50 px-2.5 py-1 text-[11px] font-medium text-sage-700">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {report.explanation.mode === "groq_hybrid"
+                ? "Groq Hybrid · Guardrail Verified"
+                : "Verified Safe Template"}
+            </span>
+          </div>
+
+          <p className="mt-3.5 text-sm leading-relaxed text-ink/90 sm:text-[15px]">
+            {report.explanation.summary}
+          </p>
+
+          <p className="mt-4 rounded-xl bg-sage-50/70 px-3.5 py-2.5 text-xs text-muted">
+            Informational only—not a medical diagnosis. Always review your full
+            report with a qualified clinician who knows your medical history.
+          </p>
+        </div>
+
+        {/* Deterministic Breakdown */}
+        <div className="flex flex-col justify-between rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">
+              Deterministic Range Check
+            </h3>
+            <p className="mt-0.5 text-xs text-muted">
+              Computed strictly in code ({report.counts.total} tests)
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
+            <div className="rounded-2xl bg-[#E6F4EE] px-2 py-3">
+              <div className="font-mono text-xl font-semibold text-[#137352]">
+                <CountUp to={report.counts.within} />
+              </div>
+              <div className="mt-0.5 text-[11px] font-medium text-[#137352]">
+                Within
+              </div>
+            </div>
+            <div className="rounded-2xl bg-[#FDF1E6] px-2 py-3">
+              <div className="font-mono text-xl font-semibold text-[#A6531B]">
+                <CountUp to={report.counts.above} />
+              </div>
+              <div className="mt-0.5 text-[11px] font-medium text-[#A6531B]">
+                Above
+              </div>
+            </div>
+            <div className="rounded-2xl bg-[#EAF0FB] px-2 py-3">
+              <div className="font-mono text-xl font-semibold text-[#2F5597]">
+                <CountUp to={report.counts.below} />
+              </div>
+              <div className="mt-0.5 text-[11px] font-medium text-[#2F5597]">
+                Below
+              </div>
+            </div>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* Questions for Your Doctor */}
+      <motion.section
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: 0.08 }}
+        className="rounded-3xl border border-sage-200/80 bg-gradient-to-br from-white via-white to-sage-50/80 p-6 shadow-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <MessageSquareHeart className="h-4 w-4 text-sage-600" />
+            <h2 className="text-base font-semibold text-ink">
+              Helpful Questions for Your Doctor Visit
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyQuestions}
+            className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3 py-1.5 text-xs font-medium text-sage-700 transition hover:bg-sage-50"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Copied!
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy questions
+              </>
+            )}
+          </button>
+        </div>
+
+        <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+          {report.explanation.questions_for_doctor.map((q, idx) => (
+            <li
+              key={idx}
+              className="flex items-start gap-2.5 rounded-2xl border border-black/[0.05] bg-white/80 p-3.5 text-xs leading-relaxed text-ink/90"
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sage-100 font-mono text-[11px] font-semibold text-sage-700">
+                {idx + 1}
+              </span>
+              <span>{q}</span>
+            </li>
+          ))}
+        </ul>
+      </motion.section>
+
+      {/* Filter Bar + Biomarkers Grid */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-ink">
+            Individual Test Breakdown
+          </h2>
+
+          <div className="inline-flex rounded-full border border-black/[0.06] bg-white/80 p-1">
+            {[
+              { id: "all", label: `All (${report.counts.total})` },
+              { id: "attention", label: `Outside Range (${attentionCount})` },
+              { id: "within", label: `Within Range (${report.counts.within})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id as typeof filter)}
+                className={`rounded-full px-3.5 py-1 text-xs font-medium transition ${
+                  filter === tab.id
+                    ? "bg-sage-600 text-white shadow-sm"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredBiomarkers.length === 0 ? (
+          <div className="rounded-2xl border border-black/[0.06] bg-white/80 p-8 text-center text-sm text-muted">
+            No tests match this filter.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {filteredBiomarkers.map((item, idx) => (
+              <BiomarkerCard
+                key={`${item.raw_name}-${idx}`}
+                item={item}
+                index={idx}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
