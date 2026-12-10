@@ -24,6 +24,7 @@ const FLAG_BADGE: Record<FlagStatus, string> = {
   above: "bg-[#FDF1E6] text-[#A6531B]",
   below: "bg-[#EAF0FB] text-[#2F5597]",
   unknown: "bg-[#EFF2F0] text-[#52605B]",
+  verify: "bg-amber-50 text-amber-900",
 };
 
 export function CompareStage({ language }: { language: LanguageCode }) {
@@ -46,6 +47,8 @@ export function CompareStage({ language }: { language: LanguageCode }) {
       ? t.flagAbove
       : f === "below"
       ? t.flagBelow
+      : f === "verify"
+      ? t.flagVerify
       : t.flagUnknown;
 
   const runCompare = async (useDemo = false, langOverride?: LanguageCode) => {
