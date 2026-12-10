@@ -107,7 +107,7 @@ export function UploadStage({
 
         <h1 className="mx-auto max-w-2xl text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
           <BlurText key={`h1a-${language}`} text={t.heroTitleStart} />{" "}
-          <span className="bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] bg-clip-text font-serif italic font-normal text-transparent">
+          <span className="bg-gradient-to-r from-[#4F46E5] to-[#0891B2] bg-clip-text font-serif italic font-normal text-transparent">
             <BlurText
               key={`h1b-${language}`}
               text={t.heroTitleAccent}
@@ -173,9 +173,9 @@ export function UploadStage({
             type="button"
             disabled={loading}
             onClick={onRunDemo}
-            className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 disabled:opacity-50"
+            className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0891B2] px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] disabled:opacity-50"
           >
-            <Sparkles className="h-3.5 w-3.5 text-white transition-transform group-hover:rotate-12" />
+            <Sparkles className="h-3.5 w-3.5 text-white transition-transform duration-200 group-hover:rotate-12 group-hover:scale-110" />
             {t.tryDemo}
           </button>
         </div>
@@ -400,7 +400,7 @@ export function UploadStage({
         ].map((item) => (
           <SpotlightCard
             key={item.title}
-            className="rounded-2xl border border-black/[0.06] bg-white/75 p-4 backdrop-blur-sm transition-transform duration-300 hover:-translate-y-0.5"
+            className="rounded-2xl border border-indigo-900/[0.07] bg-white/80 p-4 backdrop-blur-sm transition-all duration-200 hover:-translate-y-1 hover:border-indigo-300/80 hover:bg-white hover:shadow-soft"
           >
             <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
             <p className="mt-1 text-xs leading-relaxed text-muted">{item.desc}</p>

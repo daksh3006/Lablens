@@ -63,19 +63,19 @@ void main() {
   float band1 = smoothstep(0.15, 0.95, 0.55 + 0.45 * n1);
   float band2 = smoothstep(0.10, 0.90, 0.50 + 0.50 * n2 * wave);
 
-  // Luminous light base + vivid calm LabLens teal, aqua mint, and cobalt blue ribbons
-  vec3 base = vec3(0.937, 0.973, 0.980);       // #EFF8FA
-  vec3 aqua = vec3(0.678, 0.949, 0.914);       // #ADF2E9
-  vec3 teal = vec3(0.055, 0.604, 0.655);       // #0E9AA7
-  vec3 cobalt = vec3(0.220, 0.478, 0.945);     // #387AF1
+  // Luminous periwinkle-sky base + vivid calm indigo, cyan, and soft violet aurora ribbons
+  vec3 base = vec3(0.933, 0.949, 1.000);       // #EEF2FF
+  vec3 aqua = vec3(0.765, 0.855, 0.996);       // #C3DAFE
+  vec3 teal = vec3(0.031, 0.569, 0.698);       // #0891B2
+  vec3 cobalt = vec3(0.310, 0.275, 0.898);     // #4F46E5
 
-  vec3 col = mix(base, aqua, band1 * 0.55);
-  col = mix(col, teal, smoothstep(0.45, 0.95, band1 * band2) * 0.36);
-  col = mix(col, cobalt, smoothstep(0.40, 0.95, (1.0 - uv.y) * 0.55 + band2 * 0.55) * 0.24);
+  vec3 col = mix(base, aqua, band1 * 0.62);
+  col = mix(col, teal, smoothstep(0.42, 0.95, band1 * band2) * 0.34);
+  col = mix(col, cobalt, smoothstep(0.38, 0.95, (1.0 - uv.y) * 0.55 + band2 * 0.55) * 0.26);
 
-  // Subtle top-right & bottom-left glow for depth
+  // Subtle top-right lavender-sky glow for depth
   float topGlow = smoothstep(0.85, 0.0, length(uv - vec2(0.82, 0.86)));
-  col = mix(col, vec3(0.75, 0.92, 0.99), topGlow * 0.35);
+  col = mix(col, vec3(0.84, 0.86, 1.00), topGlow * 0.38);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -184,7 +184,7 @@ export function AuroraBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-gradient-to-br from-[#DFF6F3] via-[#ECF5FE] to-[#E6F4F6]"
+      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-gradient-to-br from-[#E0E7FF] via-[#EEF2FF] to-[#E0F2FE]"
     >
       <canvas ref={canvasRef} className="h-full w-full opacity-95" />
     </div>

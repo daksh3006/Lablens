@@ -140,17 +140,17 @@ export function LandingPage() {
             <button
               type="button"
               onClick={() => setPrivacyOpen(true)}
-              className="hidden items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-ink shadow-sm transition hover:bg-sage-50 sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full border border-indigo-200/70 bg-white px-3.5 py-1.5 text-xs font-medium text-ink shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-sage-50 active:scale-[0.98] sm:inline-flex"
             >
               <ShieldCheck className="h-3.5 w-3.5 text-sage-600" />
               Privacy &amp; Safety
             </button>
             <Link
               href="/analyze"
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
+              className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0891B2] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
             >
               Open Analyzer
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
           </div>
         </div>
@@ -175,7 +175,7 @@ export function LandingPage() {
               <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl lg:text-[3.25rem] lg:leading-[1.1]">
                 <BlurText text="Your lab report," />
                 <br />
-                <span className="bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] bg-clip-text font-serif italic font-normal text-transparent">
+                <span className="bg-gradient-to-r from-[#4F46E5] to-[#0891B2] bg-clip-text font-serif italic font-normal text-transparent">
                   <BlurText text="translated with calm clarity." delayOffset={0.2} />
                 </span>
               </h1>
@@ -200,17 +200,17 @@ export function LandingPage() {
               >
                 <Link
                   href="/analyze"
-                  className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-6 py-3 text-sm font-semibold text-white shadow-soft transition hover:opacity-95"
+                  className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0891B2] px-6 py-3 text-sm font-semibold text-white shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
                 >
                   Upload Your Lab Report
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </Link>
 
                 <Link
                   href="/analyze?demo=1"
-                  className="inline-flex items-center gap-2 rounded-full border border-sage-200 bg-white/90 px-5 py-3 text-sm font-semibold text-sage-700 shadow-sm transition hover:border-sage-500/40 hover:bg-sage-50"
+                  className="group inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/90 px-5 py-3 text-sm font-semibold text-sage-700 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-sage-50 hover:shadow-md active:scale-[0.98]"
                 >
-                  <Sparkles className="h-4 w-4 text-sage-600" />
+                  <Sparkles className="h-4 w-4 text-sage-600 transition-transform duration-200 group-hover:rotate-12 group-hover:scale-110" />
                   Try Interactive Demo
                 </Link>
               </motion.div>
@@ -276,7 +276,7 @@ export function LandingPage() {
                   {preview.items.map((item) => (
                     <div
                       key={item.name}
-                      className="rounded-2xl border border-black/[0.06] bg-canvas/70 p-3.5"
+                      className="rounded-2xl border border-indigo-900/[0.06] bg-canvas/75 p-3.5 transition-all duration-200 hover:translate-x-1 hover:border-indigo-300/80 hover:bg-white hover:shadow-sm"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
@@ -328,7 +328,7 @@ export function LandingPage() {
         </section>
 
         {/* Calm Stats Strip */}
-        <section className="border-y border-teal-900/[0.08] bg-gradient-to-r from-[#E6F8F6]/85 via-white/80 to-[#E8F1FE]/85 backdrop-blur-sm">
+        <section className="border-y border-indigo-900/[0.08] bg-gradient-to-r from-[#E0E7FF]/85 via-white/80 to-[#E0F2FE]/85 backdrop-blur-sm">
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 md:grid-cols-4">
             {[
               { value: 35, suffix: "+", label: "Curated lab biomarkers" },
@@ -393,9 +393,9 @@ export function LandingPage() {
                 viewport={{ once: true, amount: 0.25 }}
                 transition={{ duration: 0.45, delay: i * 0.08 }}
               >
-                <SpotlightCard className="h-full rounded-3xl border border-black/[0.07] bg-white/85 p-6 shadow-card transition-transform duration-300 hover:-translate-y-1">
+                <SpotlightCard className="group h-full rounded-3xl border border-indigo-900/[0.07] bg-white/85 p-6 shadow-card transition-all duration-300 hover:-translate-y-1.5 hover:border-indigo-300/80 hover:shadow-soft">
                   <div className="flex items-center justify-between">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sage-50 text-sage-600">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sage-50 text-sage-600 transition-transform duration-300 group-hover:scale-110 group-hover:bg-sage-100">
                       <card.icon className="h-5 w-5" />
                     </div>
                     <span className="font-mono text-xs font-semibold text-muted/60">
@@ -454,7 +454,7 @@ export function LandingPage() {
               ].map((item) => (
                 <div
                   key={item.title}
-                  className="rounded-2xl border border-black/[0.06] bg-canvas/70 p-5"
+                  className="rounded-2xl border border-indigo-900/[0.06] bg-canvas/75 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300/80 hover:bg-white hover:shadow-card"
                 >
                   <div className="flex items-center gap-2.5 text-sm font-semibold text-ink">
                     <item.icon className="h-4 w-4 text-sage-600" />
@@ -471,10 +471,10 @@ export function LandingPage() {
 
         {/* Bottom CTA */}
         <section className="mx-auto max-w-5xl px-4 pb-20 sm:px-6">
-          <SpotlightCard className="rounded-3xl border border-teal-200/80 bg-gradient-to-br from-[#E6F8F6]/90 via-white/95 to-[#E8F1FE]/90 p-8 text-center shadow-soft sm:p-12">
+          <SpotlightCard className="rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-[#E0E7FF]/90 via-white/95 to-[#E0F2FE]/90 p-8 text-center shadow-soft sm:p-12">
             <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
               Ready to understand your report{" "}
-              <span className="bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] bg-clip-text font-serif italic font-normal text-transparent">
+              <span className="bg-gradient-to-r from-[#4F46E5] to-[#0891B2] bg-clip-text font-serif italic font-normal text-transparent">
                 without the guesswork?
               </span>
             </h2>
@@ -485,16 +485,16 @@ export function LandingPage() {
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
               <Link
                 href="/analyze"
-                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
+                className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0891B2] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
               >
                 Analyze My Report Now
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
               </Link>
               <Link
                 href="/analyze?demo=1"
-                className="inline-flex items-center gap-2 rounded-full border border-sage-200 bg-white px-5 py-3 text-sm font-semibold text-sage-700 transition hover:bg-sage-50"
+                className="group inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-5 py-3 text-sm font-semibold text-sage-700 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-sage-50 hover:shadow-md active:scale-[0.98]"
               >
-                <Sparkles className="h-4 w-4 text-sage-600" />
+                <Sparkles className="h-4 w-4 text-sage-600 transition-transform duration-200 group-hover:rotate-12" />
                 Launch Interactive Demo
               </Link>
             </div>

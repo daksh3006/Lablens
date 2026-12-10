@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --ll-canvas: #eef7f8;
+  --ll-canvas: #eef2ff;
   --ll-surface: #ffffff;
-  --ll-ink: #0d2440;
-  --ll-muted: #466178;
-  --ll-border: rgba(13, 148, 136, 0.14);
+  --ll-ink: #0f172a;
+  --ll-muted: #475569;
+  --ll-border: rgba(79, 70, 229, 0.14);
 }
 
 html {
