@@ -4,6 +4,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -252,7 +253,9 @@ async def _validate_and_extract_upload(
         )
 
     try:
-        ocr_res = extract_report_text(file_bytes, content_type, filename, settings)
+        ocr_res = await run_in_threadpool(
+            extract_report_text, file_bytes, content_type, filename, settings
+        )
     except OCRUnavailableError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:

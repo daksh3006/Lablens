@@ -52,7 +52,7 @@ def _rasterize_pdf_pages(file_bytes: bytes) -> list[bytes]:
     doc = fitz.open(stream=file_bytes, filetype="pdf")
     try:
         for page in doc:
-            pix = page.get_pixmap(dpi=220)
+            pix = page.get_pixmap(dpi=160)
             images.append(pix.tobytes("png"))
     finally:
         doc.close()
@@ -155,18 +155,19 @@ def _find_tesseract_cmd() -> str | None:
 
 
 def _preprocess_for_ocr(img):
-    """Correct EXIF orientation, upscale low-res scans, and boost contrast for Tesseract."""
+    """Correct EXIF orientation, normalize size for low-memory Tesseract, and boost contrast."""
     from PIL import Image, ImageEnhance, ImageOps
 
     oriented = ImageOps.exif_transpose(img)
     gray = ImageOps.grayscale(oriented)
-    scale = 3 if gray.width < 1200 else (2 if gray.width < 1800 else 1)
-    if scale > 1:
+    if gray.width < 1000:
         gray = gray.resize(
-            (gray.width * scale, gray.height * scale),
+            (gray.width * 2, gray.height * 2),
             Image.Resampling.LANCZOS,
         )
-    gray = ImageEnhance.Contrast(gray).enhance(1.8)
+    elif max(gray.width, gray.height) > 2000:
+        gray.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
+    gray = ImageEnhance.Contrast(gray).enhance(1.6)
     return gray
 
 
@@ -247,11 +248,12 @@ def _extract_with_tesseract(image_bytes_list: list[bytes]) -> str:
     from PIL import Image
 
     pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
     texts: list[str] = []
     for img_bytes in image_bytes_list:
         img = Image.open(io.BytesIO(img_bytes))
         processed = _preprocess_for_ocr(img)
-        texts.append(pytesseract.image_to_string(processed, config="--psm 6"))
+        texts.append(pytesseract.image_to_string(processed, config="--oem 1 --psm 6"))
     return "\n".join(texts).strip()
 
 
