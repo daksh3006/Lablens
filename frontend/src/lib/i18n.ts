@@ -156,7 +156,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     printPdf: "Print / PDF",
     analyzeAnother: "Analyze another",
     overviewTitle: "Plain-Language Overview",
-    guardrailVerified: "Guardrail Verified",
+    guardrailVerified: "Automated safety check",
     safeTemplate: "Verified Safe Template",
     medicalDisclaimer:
       "Medical Disclaimer: Informational only—not a medical diagnosis or treatment advice. Always discuss your results with a qualified healthcare professional.",
@@ -268,7 +268,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     printPdf: "प्रिंट / PDF",
     analyzeAnother: "दूसरी रिपोर्ट जांचें",
     overviewTitle: "सरल भाषा में सारांश",
-    guardrailVerified: "सुरक्षा फ़िल्टर सत्यापित",
+    guardrailVerified: "स्वचालित सुरक्षा जाँच",
     safeTemplate: "सत्यापित सुरक्षित टेम्पलेट",
     medicalDisclaimer:
       "चिकित्सा अस्वीकरण: यह केवल जानकारी के लिए है—चिकित्सा निदान या उपचार सलाह नहीं है। अपने परिणामों पर हमेशा योग्य डॉक्टर से चर्चा करें।",
@@ -380,7 +380,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     printPdf: "પ્રિન્ટ / PDF",
     analyzeAnother: "બીજો રિપોર્ટ તપાસો",
     overviewTitle: "સરળ ભાષામાં સારાંશ",
-    guardrailVerified: "સુરક્ષા ફિલ્ટર ચકાસાયેલ",
+    guardrailVerified: "સ્વચાલિત સુરક્ષા તપાસ",
     safeTemplate: "સુરક્ષિત ટેમ્પલેટ",
     medicalDisclaimer:
       "તબીબી અસ્વીકરણ: આ ફક્ત માહિતી માટે છે—તબીબી નિદાન કે સારવારની સલાહ નથી. તમારા પરિણામો અંગે હંમેશા યોગ્ય ડૉક્ટર સાથે ચર્ચા કરો.",
@@ -492,7 +492,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     printPdf: "Imprimir / PDF",
     analyzeAnother: "Analizar otro",
     overviewTitle: "Resumen en Lenguaje Claro",
-    guardrailVerified: "Verificado por Filtro",
+    guardrailVerified: "Control automático de seguridad",
     safeTemplate: "Plantilla Segura Verificada",
     medicalDisclaimer:
       "Aviso Médico: Solo informativo; no constituye diagnóstico médico ni recomendación de tratamiento. Consulta siempre tus resultados con un profesional de la salud.",
@@ -604,7 +604,7 @@ export const UI_STRINGS: Record<LanguageCode, UIStrings> = {
     printPdf: "Imprimer / PDF",
     analyzeAnother: "Analyser un autre",
     overviewTitle: "Vue d'ensemble en langage clair",
-    guardrailVerified: "Vérifié par Garde-fou",
+    guardrailVerified: "Contrôle de sécurité automatisé",
     safeTemplate: "Modèle Sûr Vérifié",
     medicalDisclaimer:
       "Avertissement Médical : À titre informatif uniquement — ne constitue ni un diagnostic médical ni un avis thérapeutique. Discutez toujours de vos résultats avec un professionnel de santé.",

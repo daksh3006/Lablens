@@ -112,7 +112,7 @@ def compare_biomarker_lists(
             )
         elif changed:
             notes.append(f"{len(changed)} value{'s' if len(changed) != 1 else ''} changed since the earlier report.")
-        notes.append("Small shifts can reflect timing, hydration, or lab variation—review trends with your clinician.")
+        notes.append("Reference ranges vary by lab—review these changes alongside your clinical context with your clinician.")
         summary = " ".join(notes)
 
     questions: list[str] = []

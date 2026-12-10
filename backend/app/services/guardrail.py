@@ -34,6 +34,21 @@ _FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             re.IGNORECASE,
         ),
     ),
+    (
+        "interpretation_or_severity",
+        re.compile(
+            r"\b(?:suggests?|suggesting|slightly|modest|mild|mildly|moderately|severely|normal)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "cause_or_treatment_advice",
+        re.compile(
+            r"\b(?:causes?|causing|caused\s+by|improve|improving|lifestyle|dietary|diet|"
+            r"hydration|dehydration|medications?|adjustments?|supplements?|remedy|remedies)\b",
+            re.IGNORECASE,
+        ),
+    ),
 ]
 
 
@@ -75,8 +90,10 @@ async def check_llm_guardrail(text: str, settings: Settings) -> GuardrailResult:
         '{"safe": true|false, "reasons": ["..."]}. '
         "Mark safe=false if the text contains ANY of: "
         "1) diagnosing a disease or condition ('you have...', 'this means you have...'), "
-        "2) naming medications, supplements, or treatment/dosing instructions, "
-        "3) telling the patient not to worry or to ignore any result.\n\n"
+        "2) naming medications, supplements, or treatment/dosing/lifestyle/diet instructions, "
+        "3) telling the patient not to worry or to ignore any result, "
+        "4) interpreting biological meaning or judging severity ('slightly', 'modest', 'mild', 'suggests...', 'normal range'), "
+        "5) implying or asking about causes (such as diet, hydration, medication, or 'cause').\n\n"
         f"TEXT:\n{text}"
     )
 

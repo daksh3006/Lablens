@@ -49,7 +49,7 @@
     "aliases": ["hematocrit", "haematocrit", "hct", "pcv", "packed cell volume"],
     "panel": "Complete Blood Count (CBC)",
     "what_it_measures": "Measures the percentage of your total blood volume made up of red blood cells.",
-    "why_ordered": "Reviewed with hemoglobin and RBC count to understand hydration and red blood cell concentration.",
+    "why_ordered": "Measures the percentage of blood volume made up of red blood cells.",
     "review_status": "pending_clinician_review",
     "reviewed_by": null,
     "reviewed_at": null
@@ -104,7 +104,7 @@
     "aliases": ["bun", "blood urea nitrogen", "urea", "serum urea"],
     "panel": "Kidney Function",
     "what_it_measures": "Measures the amount of nitrogen in your blood coming from urea, a waste product formed as protein breaks down and cleared by the kidneys.",
-    "why_ordered": "Reviewed alongside creatinine and hydration status to evaluate kidney filtration.",
+    "why_ordered": "Reviewed alongside creatinine to evaluate kidney filtration.",
     "review_status": "pending_clinician_review",
     "reviewed_by": null,
     "reviewed_at": null
@@ -159,7 +159,7 @@
     "aliases": ["sodium", "na", "serum sodium"],
     "panel": "Electrolytes",
     "what_it_measures": "Measures the concentration of sodium, a key electrolyte that helps regulate fluid balance, nerve signals, and muscle function.",
-    "why_ordered": "Checked to assess hydration and electrolyte balance.",
+    "why_ordered": "Checked as part of an electrolyte panel to assess fluid and electrolyte balance.",
     "review_status": "pending_clinician_review",
     "reviewed_by": null,
     "reviewed_at": null

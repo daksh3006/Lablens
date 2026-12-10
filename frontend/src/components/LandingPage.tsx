@@ -55,7 +55,7 @@ const PREVIEW_TABS = {
       },
     ],
     question:
-      "My RBC and Hematocrit are slightly below the lab's range—could hydration, nutrition, or repeat timing explain this?",
+      "My RBC and Hematocrit are below the ranges printed on my report—what do these results mean for me, and do they need to be repeated?",
   },
   metabolic: {
     label: "Metabolic Snapshot",

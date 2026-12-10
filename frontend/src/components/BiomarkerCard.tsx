@@ -83,18 +83,18 @@ export function BiomarkerCard({
         spotlightColor={style.spotlight}
         className="rounded-2xl border border-black/[0.07] bg-white/90 p-5 shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-soft"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <span className="text-[11px] font-medium uppercase tracking-wider text-muted/80">
               {item.panel}
             </span>
-            <h3 className="mt-0.5 text-base font-semibold text-ink">
+            <h3 className="mt-0.5 text-base font-semibold leading-snug text-ink">
               {item.display_name}
             </h3>
           </div>
 
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${style.pill}`}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${style.pill}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
             {flagLabel}

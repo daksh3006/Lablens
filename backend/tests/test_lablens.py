@@ -86,10 +86,20 @@ def test_report_comparison_matching_and_unit_guard():
 
 
 def test_guardrail_blocks_unsafe_language():
-    assert check_deterministic_guardrail("Your hemoglobin is below the reference range.").passed
+    assert check_deterministic_guardrail("Your hemoglobin is below the range printed on your report.").passed
     assert not check_deterministic_guardrail("This means you have anemia.").passed
     assert not check_deterministic_guardrail("You should start taking metformin 500 mg.").passed
     assert not check_deterministic_guardrail("Don't worry, you can ignore this result.").passed
+    for phrase in (
+        "These values suggest a reduction.",
+        "This is a modest change.",
+        "Slightly below range.",
+        "Within normal ranges.",
+        "Could diet or hydration cause this?",
+        "Lifestyle and dietary adjustments can improve this.",
+        "Ask about medication options.",
+    ):
+        assert not check_deterministic_guardrail(phrase).passed, phrase
 
 
 def test_api_demo_and_hard_delete():

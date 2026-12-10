@@ -244,7 +244,7 @@ export function ReportDashboard({
         </div>
 
         {/* Deterministic Breakdown */}
-        <div className="flex flex-col justify-between gap-4 rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft">
+        <div className="flex flex-col justify-start gap-4 self-start rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft">
           <div>
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">

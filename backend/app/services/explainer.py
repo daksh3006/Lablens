@@ -113,31 +113,25 @@ def build_safe_template_explanation(
             guardrail_notes=notes or [],
         )
 
-    parts = [
-        f"Your report includes {total} parsed lab measurement{'s' if total != 1 else ''}: "
-        f"{within_count} within the report's reference range"
+    sentences: list[str] = [
+        f"Your report lists {total} test{'s' if total != 1 else ''}. "
+        f"{within_count} {'is' if within_count == 1 else 'are'} within the ranges printed on the report."
     ]
     if above_items:
         names = ", ".join(b.display_name for b in above_items[:6])
-        parts.append(f"{len(above_items)} above range ({names})")
+        sentences.append(f"{names} {'is' if len(above_items) == 1 else 'are'} above the ranges printed on the report.")
     if below_items:
         names = ", ".join(b.display_name for b in below_items[:6])
-        parts.append(f"{len(below_items)} below range ({names})")
+        sentences.append(f"{names} {'is' if len(below_items) == 1 else 'are'} below the ranges printed on the report.")
+    if unknown_count:
+        sentences.append(f"{unknown_count} {'has' if unknown_count == 1 else 'have'} no comparable numeric range listed on the report.")
     if verify_items:
         vnames = ", ".join(b.display_name for b in verify_items[:6])
-        parts.append(f"{len(verify_items)} marked 'Please verify' ({vnames})")
-    if unknown_count:
-        parts.append(f"{unknown_count} without a comparable numeric reference range")
-
-    summary = (
-        "; ".join(parts)
-        + ". Reference ranges vary by lab and individual context, so your clinician can interpret these numbers alongside your history and symptoms."
-    )
-    if verify_items:
-        summary += (
-            f" Important: {len(verify_items)} row{'s' if len(verify_items) != 1 else ''} looked unusual or mismatched "
-            "printed units/ranges and were kept out of the high/low counts—please verify them against your paper report."
+        sentences.append(
+            f"Please verify {vnames} against your original paper report—the extracted unit or range looked unusual and was excluded from the above/below counts."
         )
+    sentences.append("Your clinician can explain what these results mean for you.")
+    summary = " ".join(sentences)
 
     questions: list[str] = []
     flagged = above_items + below_items
@@ -145,20 +139,21 @@ def build_safe_template_explanation(
         direction = "above" if b.flag == "above" else "below"
         val_display = f"{b.value_text} {b.unit}".strip() if b.unit else b.value_text
         questions.append(
-            f"My {b.display_name} ({val_display}) is {direction} the range printed on my report. Does it need to be rechecked, and when?"
+            f"My {b.display_name} ({val_display}) is {direction} the range printed on my report. What does this result mean for me?"
         )
     if verify_items:
         vnames = ", ".join(b.display_name for b in verify_items[:4])
         questions.append(
-            f"Could we confirm the exact values, units, and reference ranges on my original printout for {vnames}?"
+            f"Could we confirm the printed values and units on my original report for {vnames}?"
         )
-    if not questions:
-        questions.append(
-            "Looking at these results alongside my health history, are there any follow-up labs or timing details we should plan for?"
-        )
-        questions.append(
-            "Which results matter most to track over time at future checkups?"
-        )
+    questions.extend(
+        [
+            "Do these results need to be repeated, and if so, when?",
+            "Are there other tests that would help put these results in context?",
+            "Which of these results should I keep track of over time?",
+            "How do these compare with my previous results, if I have them?",
+        ]
+    )
 
     return ExplanationOutput(
         summary=summary,
@@ -216,16 +211,17 @@ async def generate_hybrid_explanation(
     )
 
     system_prompt = (
-        "You are Lablens, a calm, reassuring medical report translator. "
-        "You NEVER diagnose conditions, NEVER name medications or treatments, NEVER tell users to ignore results or 'don't worry', "
-        "and NEVER change the deterministic_flag values ('within', 'below', 'above', 'unknown', 'verify'). "
-        "NEVER imply a specific cause (such as hydration, dehydration, or diet) in summaries or questions. "
+        "You are Lablens, a calm, strictly neutral medical report assistant. "
+        "You NEVER diagnose conditions, NEVER interpret biological meaning, NEVER judge severity (never use words like 'slightly', 'modest', 'mild', 'suggest'), "
+        "NEVER name medications or treatments, NEVER mention or ask about causes (never use words like 'cause', 'diet', 'dietary', 'lifestyle', 'hydration', 'medication', 'improve'), "
+        "NEVER tell users to ignore results or 'don't worry', and NEVER change deterministic_flag values ('within', 'below', 'above', 'unknown', 'verify'). "
+        "ALWAYS say 'ranges printed on the report' (never say 'normal ranges'). "
         "Any item with deterministic_flag == 'verify' (needs_verification=true) MUST NOT be described as high or low; instead, add a clear notice in the summary asking the user to double-check those rows against the original printed report. "
-        "Use ONLY the provided deterministic_flag and curated_what_it_measures facts. "
+        "Use ONLY the provided counts, deterministic_flag, and curated_what_it_measures facts. "
         f"ALL output text MUST be written naturally in {lang_name}. "
         "Return strict JSON with keys:\n"
-        f'  "summary": string (2-4 calm, plain-language sentences in {lang_name} summarizing what is within range vs outside range, plus a verification notice if any rows are flagged verify, encouraging clinician review),\n'
-        f'  "questions_for_doctor": array of neutral, test-specific questions in {lang_name} covering EVERY biomarker whose deterministic_flag is "above" or "below" (e.g. asking whether it needs to be rechecked and when), plus general visit questions if none are outside range'
+        f'  "summary": string (2-4 concise, factual sentences in {lang_name} stating ONLY the total test count, how many are within vs above vs below the ranges printed on the report, a verification notice if any rows are flagged verify, and ending with "Your clinician can explain what these results mean for you."),\n'
+        f'  "questions_for_doctor": array of 4-6 strictly neutral questions in {lang_name} covering EVERY biomarker whose deterministic_flag is "above" or "below" (e.g., asking what the result means for the patient, whether it needs to be repeated and when, what other tests would put it in context, which results to track over time, and how they compare with previous results)'
         + (",\n" + translate_instruction if translate_instruction else ".")
     )
 
