@@ -330,7 +330,7 @@ export function ReportDashboard({
       {/* Filter Bar + Biomarkers Grid */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-white">{t.breakdownTitle}</h2>
+          <h2 className="text-lg font-semibold text-ink">{t.breakdownTitle}</h2>
 
           <div className="inline-flex rounded-full border border-black/[0.06] bg-white/80 p-1 print:hidden">
             {[

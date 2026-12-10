@@ -4,8 +4,8 @@ import { ArrowLeft } from "lucide-react";
 export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-center">
-      <h1 className="text-3xl font-semibold text-white">Page not found</h1>
-      <p className="mt-2 max-w-md text-sm text-slate-300">
+      <h1 className="text-3xl font-semibold text-ink">Page not found</h1>
+      <p className="mt-2 max-w-md text-sm text-muted">
         The page you&apos;re looking for isn&apos;t here—or your ephemeral session may
         have expired.
       </p>

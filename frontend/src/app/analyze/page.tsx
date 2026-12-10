@@ -120,12 +120,12 @@ function AnalyzeWorkspace() {
     <div className="relative min-h-screen">
       <AuroraBackdrop />
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#050911]/80 backdrop-blur-md print:hidden">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-canvas/75 backdrop-blur-md print:hidden">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex items-center rounded-xl bg-white/95 px-2.5 py-1 shadow-sm transition-transform duration-200 hover:scale-[1.02]"
+              className="flex items-center gap-3 rounded-xl py-0.5 transition-opacity hover:opacity-90"
               aria-label="Back to LabLens landing page"
             >
               <Image
@@ -134,17 +134,17 @@ function AnalyzeWorkspace() {
                 width={300}
                 height={94}
                 priority
-                className="h-9 w-auto sm:h-10"
+                className="h-9 w-auto sm:h-11"
               />
             </Link>
-            <span className="hidden rounded-full border border-emerald-400/30 bg-emerald-950/60 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200 lg:inline-block">
+            <span className="hidden rounded-full bg-sage-100 px-2.5 py-0.5 text-[10px] font-semibold text-sage-700 lg:inline-block">
               {t.privateSession}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Global Language Selector */}
-            <label className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/95 px-3 py-1.5 text-xs text-muted shadow-sm transition hover:border-emerald-300">
+            <label className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs text-muted shadow-sm">
               <Languages className="h-3.5 w-3.5 text-sage-600" />
               <select
                 value={language}
@@ -163,7 +163,7 @@ function AnalyzeWorkspace() {
 
             <Link
               href="/"
-              className="hidden items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/50 hover:bg-white/15 md:inline-flex"
+              className="hidden items-center gap-1 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-muted shadow-sm transition hover:bg-sage-50 hover:text-ink md:inline-flex"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               {t.home}
@@ -172,9 +172,9 @@ function AnalyzeWorkspace() {
             <button
               type="button"
               onClick={() => setPrivacyOpen(true)}
-              className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/50 hover:bg-white/15 sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-ink shadow-sm transition hover:bg-sage-50 sm:inline-flex"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <ShieldCheck className="h-3.5 w-3.5 text-sage-600" />
               {t.privacySafety}
             </button>
 
@@ -200,13 +200,13 @@ function AnalyzeWorkspace() {
         {/* Single vs Compare switcher */}
         {!report && (
           <div className="mb-8 flex justify-center print:hidden">
-            <div className="inline-flex rounded-full border border-white/15 bg-white/95 p-1 shadow-sm backdrop-blur">
+            <div className="inline-flex rounded-full border border-black/[0.07] bg-white/85 p-1 shadow-sm backdrop-blur">
               <button
                 type="button"
                 onClick={() => setWorkspaceTab("single")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200 ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   workspaceTab === "single"
-                    ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm"
+                    ? "bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] text-white shadow-sm"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -216,9 +216,9 @@ function AnalyzeWorkspace() {
               <button
                 type="button"
                 onClick={() => setWorkspaceTab("compare")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-200 ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   workspaceTab === "compare"
-                    ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm"
+                    ? "bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] text-white shadow-sm"
                     : "text-muted hover:text-ink"
                 }`}
               >

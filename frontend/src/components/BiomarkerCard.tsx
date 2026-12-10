@@ -65,7 +65,7 @@ export function BiomarkerCard({
     >
       <SpotlightCard
         spotlightColor={style.spotlight}
-        className="rounded-2xl border border-white/20 bg-white/95 p-5 shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-emerald-300 hover:shadow-soft"
+        className="rounded-2xl border border-black/[0.07] bg-white/90 p-5 shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-soft"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
