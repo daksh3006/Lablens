@@ -2,10 +2,13 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { X, ShieldCheck, Clock, Lock, EyeOff, Server } from "lucide-react";
+import type { LanguageCode } from "@/types/lablens";
+import { UI_STRINGS } from "@/lib/i18n";
 
 interface PrivacyDrawerProps {
   open: boolean;
   onClose: () => void;
+  language?: LanguageCode;
   autoPurgeHours?: number;
   contactEmail?: string;
 }
@@ -13,9 +16,11 @@ interface PrivacyDrawerProps {
 export function PrivacyDrawer({
   open,
   onClose,
+  language = "en",
   autoPurgeHours = 24,
   contactEmail = "privacy@lablens.example",
 }: PrivacyDrawerProps) {
+  const t = UI_STRINGS[language] || UI_STRINGS.en;
   return (
     <AnimatePresence>
       {open && (
@@ -38,7 +43,7 @@ export function PrivacyDrawer({
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-sage-600" />
                 <h2 className="text-lg font-semibold text-ink">
-                  Privacy &amp; Safety Architecture
+                  {t.privacyTitle}
                 </h2>
               </div>
               <button
@@ -55,7 +60,7 @@ export function PrivacyDrawer({
               <div className="rounded-2xl bg-sage-50/80 p-4">
                 <div className="flex items-center gap-2 font-semibold text-ink">
                   <Clock className="h-4 w-4 text-sage-600" />
-                  <span>Session-Only Mode ({autoPurgeHours}h Auto-Purge)</span>
+                  <span>{t.privacySessionTitle} ({autoPurgeHours}h)</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed">
                   No account is created. Uploaded files are stored encrypted and
@@ -67,7 +72,7 @@ export function PrivacyDrawer({
               <div className="rounded-2xl border border-black/[0.07] p-4">
                 <div className="flex items-center gap-2 font-semibold text-ink">
                   <Server className="h-4 w-4 text-sage-600" />
-                  <span>AI &amp; OCR Data Handling</span>
+                  <span>{t.privacyAiTitle}</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed">
                   <strong>Language Model:</strong> Used strictly for plain-language
@@ -84,7 +89,7 @@ export function PrivacyDrawer({
               <div className="rounded-2xl border border-black/[0.07] p-4">
                 <div className="flex items-center gap-2 font-semibold text-ink">
                   <EyeOff className="h-4 w-4 text-sage-600" />
-                  <span>Zero Third-Party Analytics &amp; No PII in Logs</span>
+                  <span>{t.privacyAnalyticsTitle}</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed">
                   Report pages include zero third-party analytics or ad trackers.
@@ -96,7 +101,7 @@ export function PrivacyDrawer({
               <div className="rounded-2xl border border-black/[0.07] p-4">
                 <div className="flex items-center gap-2 font-semibold text-ink">
                   <Lock className="h-4 w-4 text-sage-600" />
-                  <span>Clinical Guardrails &amp; Compliance Readiness</span>
+                  <span>{t.privacyGuardrailTitle}</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed">
                   All range flags (<code>within</code>, <code>below</code>,{" "}

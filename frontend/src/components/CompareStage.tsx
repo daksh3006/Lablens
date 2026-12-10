@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   GitCompareArrows,
@@ -15,6 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { compareReports } from "@/lib/api";
+import { UI_STRINGS } from "@/lib/i18n";
 import type { ComparisonResponse, FlagStatus, LanguageCode } from "@/types/lablens";
 import { SpotlightCard } from "@/components/reactbits/SpotlightCard";
 
@@ -26,28 +27,40 @@ const FLAG_BADGE: Record<FlagStatus, string> = {
 };
 
 export function CompareStage({ language }: { language: LanguageCode }) {
-  const [olderLabel, setOlderLabel] = useState("Earlier Report");
-  const [newerLabel, setNewerLabel] = useState("Recent Report");
+  const t = UI_STRINGS[language] || UI_STRINGS.en;
+  const [olderLabel, setOlderLabel] = useState("");
+  const [newerLabel, setNewerLabel] = useState("");
   const [fileA, setFileA] = useState<File | null>(null);
   const [fileB, setFileB] = useState<File | null>(null);
   const [textA, setTextA] = useState("");
   const [textB, setTextB] = useState("");
+  const [lastWasDemo, setLastWasDemo] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ComparisonResponse | null>(null);
 
-  const runCompare = async (useDemo = false) => {
+  const flagText = (f: FlagStatus) =>
+    f === "within"
+      ? t.flagWithin
+      : f === "above"
+      ? t.flagAbove
+      : f === "below"
+      ? t.flagBelow
+      : t.flagUnknown;
+
+  const runCompare = async (useDemo = false, langOverride?: LanguageCode) => {
     setLoading(true);
     setError(null);
+    setLastWasDemo(useDemo);
     try {
       const data = await compareReports({
         fileA,
         fileB,
         textA,
         textB,
-        olderLabel: useDemo ? "3 Months Ago" : olderLabel,
-        newerLabel: useDemo ? "Today" : newerLabel,
-        language,
+        olderLabel: useDemo ? olderLabel || "3 Months Ago" : olderLabel,
+        newerLabel: useDemo ? newerLabel || "Today" : newerLabel,
+        language: langOverride || language,
         useDemo,
       });
       setResult(data);
@@ -58,25 +71,33 @@ export function CompareStage({ language }: { language: LanguageCode }) {
     }
   };
 
+  // Re-translate comparison result automatically if user switches language while viewing it
+  useEffect(() => {
+    if (result && result.language !== language && !loading) {
+      void runCompare(lastWasDemo, language);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language]);
+
   const handleExportComparison = () => {
     if (!result) return;
     const lines = [
-      `LABLENS — REPORT COMPARISON (${result.older_label} vs ${result.newer_label})`,
+      `LABLENS — ${t.compareOverviewTitle.toUpperCase()} (${result.older_label} vs ${result.newer_label})`,
       "=================================================================",
       "",
-      "SUMMARY",
       result.summary,
       "",
-      "MATCHED TESTS (SAME NAME & UNIT)",
       ...result.matched.map((m) => {
         const sign = m.delta > 0 ? "+" : "";
-        return `- ${m.display_name} (${m.unit || "no unit"}): ${m.older_value_text} (${m.older_flag}) -> ${m.newer_value_text} (${m.newer_flag}) | Change: ${sign}${m.delta}`;
+        return `- ${m.display_name} (${m.unit || ""}): ${m.older_value_text} (${flagText(
+          m.older_flag
+        )}) -> ${m.newer_value_text} (${flagText(m.newer_flag)}) | ${sign}${m.delta}`;
       }),
       "",
-      "QUESTIONS FOR YOUR DOCTOR",
+      t.compareQuestionsTitle.toUpperCase(),
       ...result.questions_for_doctor.map((q, i) => `${i + 1}. ${q}`),
       "",
-      "MEDICAL DISCLAIMER: Educational only—not a medical diagnosis. Review trends with your clinician.",
+      t.compareDisclaimer,
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -93,13 +114,19 @@ export function CompareStage({ language }: { language: LanguageCode }) {
     return (
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             <span className="rounded-full border border-black/[0.06] bg-white px-3 py-1 font-medium text-ink shadow-sm">
               {result.older_label} → {result.newer_label}
             </span>
             <span className="rounded-full bg-sage-50 px-3 py-1 font-mono text-[11px] text-sage-700">
-              {result.matched.length} matched
+              {result.matched.length} {t.matchedLabel}
             </span>
+            {loading && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-50 px-3 py-1 text-xs font-medium text-sage-700">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                {t.translatingBanner}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -109,7 +136,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
               className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-sage-50"
             >
               <Download className="h-3.5 w-3.5 text-sage-600" />
-              Export .txt
+              {t.exportTxt}
             </button>
             <button
               type="button"
@@ -117,25 +144,25 @@ export function CompareStage({ language }: { language: LanguageCode }) {
               className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-sage-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Compare another pair
+              {t.compareAnother}
             </button>
           </div>
         </div>
 
         <div className="rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft">
-          <h2 className="text-lg font-semibold text-ink">Comparison Overview</h2>
+          <h2 className="text-lg font-semibold text-ink">
+            {t.compareOverviewTitle}
+          </h2>
           <p className="mt-2.5 text-sm leading-relaxed text-ink/90">
             {result.summary}
           </p>
           {result.skipped_unit_mismatch.length > 0 && (
             <p className="mt-3 rounded-xl bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
-              Skipped due to differing units:{" "}
-              {result.skipped_unit_mismatch.join(", ")}
+              {t.skippedUnitMismatch} {result.skipped_unit_mismatch.join(", ")}
             </p>
           )}
           <p className="mt-3 rounded-xl bg-sage-50/70 px-3.5 py-2 text-xs text-muted">
-            Medical Disclaimer: Informational only—discuss lab trends with a
-            qualified healthcare professional.
+            {t.compareDisclaimer}
           </p>
         </div>
 
@@ -189,7 +216,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
                       <span
                         className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${FLAG_BADGE[m.older_flag]}`}
                       >
-                        {m.older_flag}
+                        {flagText(m.older_flag)}
                       </span>
                     </div>
 
@@ -208,7 +235,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
                       <span
                         className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${FLAG_BADGE[m.newer_flag]}`}
                       >
-                        {m.newer_flag}
+                        {flagText(m.newer_flag)}
                       </span>
                     </div>
                   </div>
@@ -220,7 +247,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
 
         <div className="rounded-3xl border border-sage-200/80 bg-white/90 p-6 shadow-card">
           <h3 className="text-base font-semibold text-ink">
-            Questions About These Trends
+            {t.compareQuestionsTitle}
           </h3>
           <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
             {result.questions_for_doctor.map((q, i) => (
@@ -241,14 +268,13 @@ export function CompareStage({ language }: { language: LanguageCode }) {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="text-center">
         <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-          Compare two reports{" "}
+          {t.compareTitleStart}{" "}
           <span className="font-serif italic font-normal text-sage-600">
-            across dates.
+            {t.compareTitleAccent}
           </span>
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-sm text-muted sm:text-base">
-          Upload or paste two reports from different dates. LabLens matches tests
-          only when both test names and units align.
+          {t.compareSubtitle}
         </p>
       </div>
 
@@ -256,7 +282,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-ink">
             <GitCompareArrows className="h-4 w-4 text-sage-600" />
-            <span>Side-by-side Report Inputs</span>
+            <span>{t.compareInputsTitle}</span>
           </div>
 
           <button
@@ -266,7 +292,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
             className="inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50 px-4 py-1.5 text-xs font-semibold text-sage-700 hover:bg-sage-100"
           >
             <Sparkles className="h-3.5 w-3.5 text-sage-600" />
-            Try Sample Comparison
+            {t.trySampleCompare}
           </button>
         </div>
 
@@ -277,12 +303,12 @@ export function CompareStage({ language }: { language: LanguageCode }) {
               type="text"
               value={olderLabel}
               onChange={(e) => setOlderLabel(e.target.value)}
-              placeholder="Earlier date label (e.g. Jan 2026)"
+              placeholder={t.earlierLabelPlaceholder}
               className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs font-semibold text-ink focus:border-sage-500 focus:outline-none"
             />
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-sage-200 bg-white px-3 py-3 text-xs text-muted hover:border-sage-500">
               <UploadCloud className="h-4 w-4 text-sage-600" />
-              <span>{fileA ? fileA.name : "Upload PDF / photo (optional)"}</span>
+              <span>{fileA ? fileA.name : t.uploadOptional}</span>
               <input
                 type="file"
                 accept=".pdf,image/png,image/jpeg,image/webp,image/tiff"
@@ -294,7 +320,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
               rows={4}
               value={textA}
               onChange={(e) => setTextA(e.target.value)}
-              placeholder="Or paste earlier report lines..."
+              placeholder={t.pasteEarlierPlaceholder}
               className="w-full rounded-xl border border-sage-200 bg-white p-3 font-mono text-xs text-ink focus:border-sage-500 focus:outline-none"
             />
           </div>
@@ -305,12 +331,12 @@ export function CompareStage({ language }: { language: LanguageCode }) {
               type="text"
               value={newerLabel}
               onChange={(e) => setNewerLabel(e.target.value)}
-              placeholder="Recent date label (e.g. Apr 2026)"
+              placeholder={t.recentLabelPlaceholder}
               className="w-full rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs font-semibold text-ink focus:border-sage-500 focus:outline-none"
             />
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-sage-200 bg-white px-3 py-3 text-xs text-muted hover:border-sage-500">
               <UploadCloud className="h-4 w-4 text-sage-600" />
-              <span>{fileB ? fileB.name : "Upload PDF / photo (optional)"}</span>
+              <span>{fileB ? fileB.name : t.uploadOptional}</span>
               <input
                 type="file"
                 accept=".pdf,image/png,image/jpeg,image/webp,image/tiff"
@@ -322,7 +348,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
               rows={4}
               value={textB}
               onChange={(e) => setTextB(e.target.value)}
-              placeholder="Or paste recent report lines..."
+              placeholder={t.pasteRecentPlaceholder}
               className="w-full rounded-xl border border-sage-200 bg-white p-3 font-mono text-xs text-ink focus:border-sage-500 focus:outline-none"
             />
           </div>
@@ -342,7 +368,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
             className="inline-flex items-center gap-2 rounded-full bg-sage-600 px-6 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-sage-700 disabled:opacity-40"
           >
             {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Compare Reports
+            {t.compareBtn}
           </button>
         </div>
       </div>

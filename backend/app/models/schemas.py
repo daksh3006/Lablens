@@ -36,6 +36,7 @@ class ParsedBiomarker(BaseModel):
     range_position: float | None = None
     curated_info: CuratedTestInfo | None = None
     localized_what_it_measures: str | None = None
+    localized_why_ordered: str | None = None
 
 
 class ExplanationOutput(BaseModel):
@@ -73,6 +74,10 @@ class DeleteReceipt(BaseModel):
 class TextAnalysisRequest(BaseModel):
     report_text: str = Field(..., min_length=10, max_length=100000)
     session_token: str | None = None
+    language: str = "en"
+
+
+class TranslateReportRequest(BaseModel):
     language: str = "en"
 
 

@@ -13,14 +13,21 @@ import {
   ArrowLeft,
   FileText,
   GitCompareArrows,
+  Languages,
 } from "lucide-react";
 import {
   analyzePastedText,
   analyzeUploadedFile,
   deleteReportNow,
   runDemoReport,
+  translateReport,
 } from "@/lib/api";
-import type { LanguageCode, ReportAnalysisResponse } from "@/types/lablens";
+import { UI_STRINGS } from "@/lib/i18n";
+import {
+  LANGUAGE_OPTIONS,
+  type LanguageCode,
+  type ReportAnalysisResponse,
+} from "@/types/lablens";
 import { UploadStage } from "@/components/UploadStage";
 import { ReportDashboard } from "@/components/ReportDashboard";
 import { CompareStage } from "@/components/CompareStage";
@@ -35,10 +42,13 @@ function AnalyzeWorkspace() {
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [report, setReport] = useState<ReportAnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletedToast, setDeletedToast] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+
+  const t = UI_STRINGS[language] || UI_STRINGS.en;
 
   useEffect(() => {
     if (!deletedToast) return;
@@ -69,6 +79,27 @@ function AnalyzeWorkspace() {
     }
   }, [searchParams, runTask]);
 
+  const handleLanguageChange = async (nextLang: LanguageCode) => {
+    setLanguage(nextLang);
+    if (!report) return;
+    setTranslating(true);
+    setError(null);
+    try {
+      const updated = await translateReport(
+        report.report_id,
+        report.session_token,
+        nextLang
+      );
+      setReport(updated);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not translate report."
+      );
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   const handleDeleteNow = async () => {
     if (!report) return;
     setDeleting(true);
@@ -90,7 +121,7 @@ function AnalyzeWorkspace() {
       <AuroraBackdrop />
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-canvas/75 backdrop-blur-md print:hidden">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/"
@@ -99,34 +130,52 @@ function AnalyzeWorkspace() {
             >
               <Image
                 src="/lablens-logo.png"
-                alt="LabLens — Understand your lab report"
+                alt="LabLens"
                 width={300}
                 height={94}
                 priority
-                className="h-10 w-auto sm:h-11"
+                className="h-9 w-auto sm:h-11"
               />
             </Link>
-            <span className="hidden rounded-full bg-sage-100 px-2.5 py-0.5 text-[10px] font-semibold text-sage-700 sm:inline-block">
-              Private Session
+            <span className="hidden rounded-full bg-sage-100 px-2.5 py-0.5 text-[10px] font-semibold text-sage-700 lg:inline-block">
+              {t.privateSession}
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Global Language Selector */}
+            <label className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs text-muted shadow-sm">
+              <Languages className="h-3.5 w-3.5 text-sage-600" />
+              <select
+                value={language}
+                disabled={translating}
+                onChange={(e) => void handleLanguageChange(e.target.value as LanguageCode)}
+                aria-label="Page and report language"
+                className="bg-transparent text-xs font-medium text-ink focus:outline-none disabled:opacity-60"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <Link
               href="/"
-              className="hidden items-center gap-1 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-muted shadow-sm transition hover:bg-sage-50 hover:text-ink sm:inline-flex"
+              className="hidden items-center gap-1 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-muted shadow-sm transition hover:bg-sage-50 hover:text-ink md:inline-flex"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Home
+              {t.home}
             </Link>
 
             <button
               type="button"
               onClick={() => setPrivacyOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-ink shadow-sm transition hover:bg-sage-50"
+              className="hidden items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3.5 py-1.5 text-xs font-medium text-ink shadow-sm transition hover:bg-sage-50 sm:inline-flex"
             >
               <ShieldCheck className="h-3.5 w-3.5 text-sage-600" />
-              Privacy &amp; Safety
+              {t.privacySafety}
             </button>
 
             {report && (
@@ -139,7 +188,7 @@ function AnalyzeWorkspace() {
                 className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                {deleting ? "Deleting..." : "Delete my data now"}
+                {deleting ? t.deleting : t.deleteMyData}
               </motion.button>
             )}
           </div>
@@ -148,7 +197,7 @@ function AnalyzeWorkspace() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
-        {/* Single vs Compare switcher (shown when not viewing a single report) */}
+        {/* Single vs Compare switcher */}
         {!report && (
           <div className="mb-8 flex justify-center print:hidden">
             <div className="inline-flex rounded-full border border-black/[0.07] bg-white/85 p-1 shadow-sm backdrop-blur">
@@ -162,7 +211,7 @@ function AnalyzeWorkspace() {
                 }`}
               >
                 <FileText className="h-3.5 w-3.5" />
-                Single Report
+                {t.singleReport}
               </button>
               <button
                 type="button"
@@ -174,7 +223,7 @@ function AnalyzeWorkspace() {
                 }`}
               >
                 <GitCompareArrows className="h-3.5 w-3.5" />
-                Compare Two Dates
+                {t.compareDates}
               </button>
             </div>
           </div>
@@ -183,6 +232,8 @@ function AnalyzeWorkspace() {
         {report ? (
           <ReportDashboard
             report={report}
+            language={language}
+            translating={translating}
             onStartOver={() => {
               setReport(null);
               setError(null);
@@ -195,7 +246,6 @@ function AnalyzeWorkspace() {
             loading={loading}
             error={error}
             language={language}
-            onLanguageChange={setLanguage}
             onUploadFile={(file) => runTask(() => analyzeUploadedFile(file, language))}
             onAnalyzeText={(text) => runTask(() => analyzePastedText(text, language))}
             onRunDemo={() => runTask(() => runDemoReport(language))}
@@ -206,6 +256,7 @@ function AnalyzeWorkspace() {
       <PrivacyDrawer
         open={privacyOpen}
         onClose={() => setPrivacyOpen(false)}
+        language={language}
         autoPurgeHours={report?.privacy.auto_purge_hours ?? 24}
         contactEmail={report?.privacy.contact_email ?? "privacy@lablens.example"}
       />
@@ -222,7 +273,7 @@ function AnalyzeWorkspace() {
             className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-full border border-emerald-200 bg-white/95 px-4 py-2.5 text-sm font-medium text-ink shadow-soft backdrop-blur print:hidden"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>Data deleted</span>
+            <span>{t.dataDeleted}</span>
             <button
               type="button"
               onClick={() => setDeletedToast(false)}

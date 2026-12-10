@@ -17,9 +17,15 @@ elif db_url.startswith("postgres://"):
 engine_kwargs: dict = {"pool_pre_ping": True}
 if db_url.startswith("sqlite"):
     engine_kwargs = {"connect_args": {"check_same_thread": False}}
-elif "pooler.supabase.com" in db_url or ":6543/" in db_url:
-    # Supabase transaction pooler (PgBouncer) requires disabling asyncpg statement cache
-    engine_kwargs["connect_args"] = {"statement_cache_size": 0}
+else:
+    connect_args: dict = {}
+    if "supabase.co" in db_url or "supabase.com" in db_url:
+        connect_args["ssl"] = "require"
+    if "pooler.supabase.com" in db_url or ":6543/" in db_url:
+        # Supabase transaction pooler (PgBouncer) requires disabling asyncpg statement cache
+        connect_args["statement_cache_size"] = 0
+    if connect_args:
+        engine_kwargs["connect_args"] = connect_args
 
 engine = create_async_engine(db_url, **engine_kwargs)
 AsyncSessionLocal = async_sessionmaker(

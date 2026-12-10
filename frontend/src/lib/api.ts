@@ -5,8 +5,21 @@ import type {
   ReportAnalysisResponse,
 } from "@/types/lablens";
 
-const API_BASE =
+const CONFIGURED_API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
+
+function getApiBase(): string {
+  if (
+    typeof window !== "undefined" &&
+    CONFIGURED_API_BASE === "http://localhost:8000"
+  ) {
+    const host = window.location.hostname;
+    if (host && host !== "localhost") {
+      return `http://${host}:8000`;
+    }
+  }
+  return CONFIGURED_API_BASE;
+}
 
 async function parseError(res: Response): Promise<string> {
   try {
@@ -18,14 +31,25 @@ async function parseError(res: Response): Promise<string> {
   return `Request failed (${res.status})`;
 }
 
+async function safeFetch(path: string, init: RequestInit): Promise<Response> {
+  const base = getApiBase();
+  try {
+    return await fetch(`${base}${path}`, init);
+  } catch {
+    throw new Error(
+      `Cannot connect to LabLens backend at ${base}. Make sure the FastAPI server is running on port 8000.`
+    );
+  }
+}
+
 export async function runDemoReport(
   language: LanguageCode = "en",
   sessionToken?: string | null
 ): Promise<ReportAnalysisResponse> {
   const headers: HeadersInit = {};
   if (sessionToken) headers["X-Session-Token"] = sessionToken;
-  const res = await fetch(
-    `${API_BASE}/api/reports/demo?language=${encodeURIComponent(language)}`,
+  const res = await safeFetch(
+    `/api/reports/demo?language=${encodeURIComponent(language)}`,
     { method: "POST", headers }
   );
   if (!res.ok) throw new Error(await parseError(res));
@@ -43,7 +67,7 @@ export async function analyzeUploadedFile(
   const headers: HeadersInit = {};
   if (sessionToken) headers["X-Session-Token"] = sessionToken;
 
-  const res = await fetch(`${API_BASE}/api/reports/analyze`, {
+  const res = await safeFetch("/api/reports/analyze", {
     method: "POST",
     headers,
     body: form,
@@ -60,7 +84,7 @@ export async function analyzePastedText(
   const headers: HeadersInit = { "Content-Type": "application/json" };
   if (sessionToken) headers["X-Session-Token"] = sessionToken;
 
-  const res = await fetch(`${API_BASE}/api/reports/analyze-text`, {
+  const res = await safeFetch("/api/reports/analyze-text", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -77,10 +101,33 @@ export async function deleteReportNow(
   reportId: string,
   sessionToken: string
 ): Promise<DeleteReceipt> {
-  const res = await fetch(`${API_BASE}/api/reports/${encodeURIComponent(reportId)}`, {
-    method: "DELETE",
-    headers: { "X-Session-Token": sessionToken },
-  });
+  const res = await safeFetch(
+    `/api/reports/${encodeURIComponent(reportId)}`,
+    {
+      method: "DELETE",
+      headers: { "X-Session-Token": sessionToken },
+    }
+  );
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function translateReport(
+  reportId: string,
+  sessionToken: string,
+  language: LanguageCode
+): Promise<ReportAnalysisResponse> {
+  const res = await safeFetch(
+    `/api/reports/${encodeURIComponent(reportId)}/translate`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Session-Token": sessionToken,
+      },
+      body: JSON.stringify({ language }),
+    }
+  );
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
@@ -105,7 +152,7 @@ export async function compareReports(params: {
   form.append("language", params.language || "en");
   form.append("use_demo", params.useDemo ? "true" : "false");
 
-  const res = await fetch(`${API_BASE}/api/reports/compare`, {
+  const res = await safeFetch("/api/reports/compare", {
     method: "POST",
     body: form,
   });

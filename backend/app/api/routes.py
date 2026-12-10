@@ -18,9 +18,10 @@ from app.models.schemas import (
     ParsedBiomarker,
     ReportAnalysisResponse,
     TextAnalysisRequest,
+    TranslateReportRequest,
 )
 from app.services.comparison import compare_biomarker_lists
-from app.services.explainer import generate_hybrid_explanation
+from app.services.explainer import generate_hybrid_explanation, translate_comparison_summary
 from app.services.knowledge_base import load_knowledge_base
 from app.services.ocr import OCRUnavailableError, extract_report_text
 from app.services.parser import parse_lab_report, redact_pii_lines
@@ -351,12 +352,63 @@ async def compare_two_reports(
     older_items = parse_lab_report(redact_pii_lines(raw_a), alias_index)
     newer_items = parse_lab_report(redact_pii_lines(raw_b), alias_index)
 
-    return compare_biomarker_lists(
+    comp = compare_biomarker_lists(
         older=older_items,
         newer=newer_items,
         older_label=older_label.strip() or "Earlier Report",
         newer_label=newer_label.strip() or "Recent Report",
         language=language,
+    )
+    if language != "en":
+        comp.summary, comp.questions_for_doctor = await translate_comparison_summary(
+            comp.summary, comp.questions_for_doctor, settings, language
+        )
+    return comp
+
+
+@router.post("/reports/{report_id}/translate", response_model=ReportAnalysisResponse)
+async def translate_existing_report(
+    report_id: str,
+    payload: TranslateReportRequest,
+    x_session_token: str = Header(...),
+    db: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+) -> ReportAnalysisResponse:
+    """Re-generate the guarded summary, questions, and curated meanings in another language."""
+    row = await db.get(EphemeralReportRow, report_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Report not found or already deleted.")
+
+    now = datetime.now(timezone.utc)
+    exp = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=timezone.utc)
+    if exp < now:
+        await purge_expired_reports(db, settings)
+        raise HTTPException(status_code=404, detail="Report expired and was auto-purged.")
+
+    if not hmac.compare_digest(row.session_token_hash, _hash_token(x_session_token)):
+        raise HTTPException(status_code=403, detail="Invalid session token.")
+
+    biomarkers = [ParsedBiomarker.model_validate(b) for b in row.biomarkers_json]
+    explanation = await generate_hybrid_explanation(
+        biomarkers, settings, language=payload.language
+    )
+    row.biomarkers_json = [b.model_dump(mode="json") for b in biomarkers]
+    row.explanation_json = explanation.model_dump(mode="json")
+    await db.commit()
+
+    created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=timezone.utc)
+    return ReportAnalysisResponse(
+        report_id=row.report_id,
+        session_token=x_session_token,
+        created_at=created,
+        expires_at=exp,
+        ocr_engine_used=row.ocr_engine_used,
+        language=explanation.language,
+        is_demo=row.is_demo,
+        counts=_counts_for(biomarkers),
+        biomarkers=biomarkers,
+        explanation=explanation,
+        privacy=_privacy_metadata(settings, exp),
     )
 
 
@@ -391,6 +443,7 @@ async def get_ephemeral_report(
         created_at=created,
         expires_at=exp,
         ocr_engine_used=row.ocr_engine_used,
+        language=explanation.language,
         is_demo=row.is_demo,
         counts=_counts_for(biomarkers),
         biomarkers=biomarkers,

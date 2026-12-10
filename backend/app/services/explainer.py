@@ -13,6 +13,60 @@ SUPPORTED_LANGUAGES: dict[str, str] = {
     "fr": "French",
 }
 
+_LOCALIZED_EMPTY = {
+    "en": (
+        "No structured lab measurements could be confidently extracted from this file. "
+        "You can try uploading a clearer scan or reviewing the original report with your clinician.",
+        ["Could we walk through the key values on my lab report together during my visit?"],
+    ),
+    "hi": (
+        "इस फ़ाइल से कोई स्पष्ट लैब मान नहीं निकाले जा सके। कृपया अधिक स्पष्ट स्कैन अपलोड करें या अपनी मूल रिपोर्ट अपने डॉक्टर के साथ देखें।",
+        ["क्या हम मेरी जांच के दौरान इस रिपोर्ट के मुख्य मानों को साथ में देख सकते हैं?"],
+    ),
+    "gu": (
+        "આ ફાઇલમાંથી સ્પષ્ટ લેબ મૂલ્યો વાંચી શકાયા નથી. કૃપા કરીને વધુ સ્પષ્ટ સ્કેન અપલોડ કરો અથવા તમારી મૂળ રિપોર્ટ તમારા ડૉક્ટર સાથે જુઓ.",
+        ["શું આપણે મારી મુલાકાત દરમિયાન આ લેબ રિપોર્ટના મુખ્ય મૂલ્યો સાથે મળીને જોઈ શકીએ?"],
+    ),
+    "es": (
+        "No se pudieron extraer valores de laboratorio claros de este archivo. Prueba subir una imagen más nítida o revisa el informe original con tu médico.",
+        ["¿Podemos revisar juntos los valores principales de mi informe durante la consulta?"],
+    ),
+    "fr": (
+        "Aucune mesure de laboratoire claire n'a pu être extraite de ce fichier. Essayez une image plus nette ou consultez le rapport original avec votre médecin.",
+        ["Pouvons-nous passer en revue les valeurs principales de ce bilan lors de ma consultation ?"],
+    ),
+}
+
+_LOCALIZED_FALLBACK_NOTE = {
+    "hi": "आपकी रिपोर्ट में {total} जांच मान मिले हैं: {within} सामान्य सीमा के भीतर, {above} सीमा से ऊपर, और {below} सीमा से नीचे हैं। संदर्भ सीमाएं प्रयोगशाला के अनुसार बदलती हैं, इसलिए अपने डॉक्टर से इन परिणामों पर चर्चा करें।",
+    "gu": "તમારી રિપોર્ટમાં {total} તપાસ મૂલ્યો મળ્યા છે: {within} સામાન્ય મર્યાદામાં, {above} મર્યાદાથી ઉપર, અને {below} મર્યાદાથી નીચે છે. સંદર્ભ મર્યાદાઓ લેબ પ્રમાણે બદલાય છે, તેથી તમારા ડૉક્ટર સાથે આ પરિણામોની ચર્ચા કરો.",
+    "es": "Tu informe incluye {total} mediciones: {within} dentro del rango de referencia, {above} por encima y {below} por debajo. Los rangos varían según el laboratorio; comenta estos resultados con tu médico.",
+    "fr": "Votre bilan comprend {total} mesures : {within} dans l'intervalle de référence, {above} au-dessus et {below} en dessous. Les valeurs de référence varient selon le laboratoire ; discutez-en avec votre médecin.",
+}
+
+_LOCALIZED_FALLBACK_QS = {
+    "hi": [
+        "मेरी रिपोर्ट में जो मान सामान्य सीमा से बाहर हैं, उनके लिए खान-पान, समय या दोबारा जांच जैसे कौन-से कारण महत्वपूर्ण हो सकते हैं?",
+        "मेरे स्वास्थ्य इतिहास को देखते हुए, क्या मुझे किसी अतिरिक्त जांच या फॉलो-अप की आवश्यकता है?",
+        "भविष्य की जांच में किन परिणामों पर सबसे अधिक ध्यान देना चाहिए?",
+    ],
+    "gu": [
+        "મારી રિપોર્ટમાં જે મૂલ્યો સામાન્ય મર્યાદાથી બહાર છે, તે માટે સમય, પાણીનું પ્રમાણ કે ફરીથી તપાસ જેવા કયા પરિબળો ધ્યાનમાં લેવા જોઈએ?",
+        "મારા આરોગ્ય ઇતિહાસને ધ્યાનમાં રાખીને, શું કોઈ વધુ તપાસ કે ફોલો-અપની જરૂર છે?",
+        "ભવિષ્યના ચેકઅપમાં કયા પરિણામો પર ખાસ ધ્યાન આપવું જોઈએ?",
+    ],
+    "es": [
+        "Para los valores fuera del rango de referencia, ¿qué factores como el ayuno, la hidratación o repetir la prueba deberíamos considerar?",
+        "Teniendo en cuenta mi historial médico, ¿necesitamos algún análisis de seguimiento?",
+        "¿Qué resultados es más importante vigilar en futuros controles?",
+    ],
+    "fr": [
+        "Pour les valeurs situées hors de l'intervalle de référence, quels facteurs (jeûne, hydratation, contrôle ultérieur) faut-il considérer ?",
+        "Au vu de mes antécédents, des examens complémentaires sont-ils utiles ?",
+        "Quelles mesures est-il le plus important de suivre lors des prochains bilans ?",
+    ],
+}
+
 
 def build_safe_template_explanation(
     biomarkers: list[ParsedBiomarker],
@@ -20,6 +74,7 @@ def build_safe_template_explanation(
     language: str = "en",
 ) -> ExplanationOutput:
     """Deterministic, clinician-safe fallback summary and question generator."""
+    lang = language if language in SUPPORTED_LANGUAGES else "en"
     total = len(biomarkers)
     within_count = sum(1 for b in biomarkers if b.flag == "within")
     above_items = [b for b in biomarkers if b.flag == "above"]
@@ -27,17 +82,27 @@ def build_safe_template_explanation(
     unknown_count = sum(1 for b in biomarkers if b.flag == "unknown")
 
     if total == 0:
-        summary = (
-            "No structured lab measurements could be confidently extracted from this file. "
-            "You can try uploading a clearer scan or reviewing the original report with your clinician."
-        )
-        questions = [
-            "Could we walk through the key values on my lab report together during my visit?"
-        ]
+        summary, questions = _LOCALIZED_EMPTY[lang]
         return ExplanationOutput(
             summary=summary,
             questions_for_doctor=questions,
-            language=language,
+            language=lang,
+            mode="safe_template_fallback",
+            guardrail_passed=True,
+            guardrail_notes=notes or [],
+        )
+
+    if lang != "en" and lang in _LOCALIZED_FALLBACK_NOTE:
+        summary = _LOCALIZED_FALLBACK_NOTE[lang].format(
+            total=total,
+            within=within_count,
+            above=len(above_items),
+            below=len(below_items),
+        )
+        return ExplanationOutput(
+            summary=summary,
+            questions_for_doctor=_LOCALIZED_FALLBACK_QS[lang],
+            language=lang,
             mode="safe_template_fallback",
             guardrail_passed=True,
             guardrail_notes=notes or [],
@@ -79,7 +144,7 @@ def build_safe_template_explanation(
     return ExplanationOutput(
         summary=summary,
         questions_for_doctor=questions[:4],
-        language=language,
+        language=lang,
         mode="safe_template_fallback",
         guardrail_passed=True,
         guardrail_notes=notes or [],
@@ -114,6 +179,9 @@ async def generate_hybrid_explanation(
                     if b.curated_info
                     else "Curated description not yet available for this marker."
                 ),
+                "curated_why_ordered": (
+                    b.curated_info.why_ordered if b.curated_info else ""
+                ),
             }
         )
 
@@ -121,7 +189,8 @@ async def generate_hybrid_explanation(
         ""
         if lang_code == "en"
         else (
-            f'  "translated_what_it_measures": object mapping each exact "test" name to a faithful, plain-language {lang_name} translation of its curated_what_it_measures text.\n'
+            f'  "translated_what_it_measures": object mapping each exact "test" name to a faithful, plain-language {lang_name} translation of its curated_what_it_measures text,\n'
+            f'  "translated_why_ordered": object mapping each exact "test" name to a faithful {lang_name} translation of its curated_why_ordered text (when non-empty).\n'
         )
     )
 
@@ -130,7 +199,7 @@ async def generate_hybrid_explanation(
         "You NEVER diagnose conditions, NEVER name medications or treatments, NEVER tell users to ignore results or 'don't worry', "
         "and NEVER change the deterministic_flag values ('within', 'below', 'above', 'unknown'). "
         "Use ONLY the provided deterministic_flag and curated_what_it_measures facts. "
-        f"Write all user-facing strings in {lang_name}. "
+        f"ALL output text MUST be written naturally in {lang_name}. "
         "Return strict JSON with keys:\n"
         f'  "summary": string (2-4 calm, plain-language sentences in {lang_name} summarizing what is within range vs outside range, encouraging clinician review),\n'
         f'  "questions_for_doctor": array of 3-4 respectful, specific, non-alarmist questions in {lang_name} the patient can ask their doctor'
@@ -149,7 +218,7 @@ async def generate_hybrid_explanation(
         response = await client.chat.completions.create(
             model=settings.groq_model,
             temperature=0.2,
-            max_tokens=1100 if lang_code != "en" else 550,
+            max_tokens=2200 if lang_code != "en" else 550,
             response_format={"type": "json_object"},
             messages=[
                 {"role": "system", "content": system_prompt},
@@ -179,12 +248,24 @@ async def generate_hybrid_explanation(
             fallback.guardrail_passed = False
             return fallback
 
-        if lang_code != "en" and isinstance(payload.get("translated_what_it_measures"), dict):
-            translations = payload["translated_what_it_measures"]
+        if lang_code == "en":
             for b in biomarkers:
-                t_val = translations.get(b.display_name)
-                if isinstance(t_val, str) and t_val.strip():
-                    b.localized_what_it_measures = t_val.strip()
+                b.localized_what_it_measures = None
+                b.localized_why_ordered = None
+        else:
+            t_measures = payload.get("translated_what_it_measures")
+            t_why = payload.get("translated_why_ordered")
+            for b in biomarkers:
+                if isinstance(t_measures, dict):
+                    val = t_measures.get(b.display_name)
+                    b.localized_what_it_measures = (
+                        val.strip() if isinstance(val, str) and val.strip() else None
+                    )
+                if isinstance(t_why, dict):
+                    wval = t_why.get(b.display_name)
+                    b.localized_why_ordered = (
+                        wval.strip() if isinstance(wval, str) and wval.strip() else None
+                    )
 
         return ExplanationOutput(
             summary=summary,
@@ -201,3 +282,58 @@ async def generate_hybrid_explanation(
             notes=[f"llm_error_fallback:{type(exc).__name__}"],
             language=lang_code,
         )
+
+
+async def translate_comparison_summary(
+    summary: str,
+    questions: list[str],
+    settings: Settings,
+    language: str,
+) -> tuple[str, list[str]]:
+    """Translate a deterministic comparison summary + questions into the requested language."""
+    lang_code = language if language in SUPPORTED_LANGUAGES else "en"
+    if lang_code == "en" or not settings.groq_api_key:
+        return summary, questions
+
+    lang_name = SUPPORTED_LANGUAGES[lang_code]
+    try:
+        from groq import AsyncGroq
+
+        client = AsyncGroq(
+            api_key=settings.groq_api_key,
+            timeout=settings.groq_timeout_seconds,
+        )
+        resp = await client.chat.completions.create(
+            model=settings.groq_model,
+            temperature=0.1,
+            max_tokens=700,
+            response_format={"type": "json_object"},
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        f"Faithfully translate the JSON fields 'summary' and 'questions' into calm, natural {lang_name}. "
+                        "Preserve all numbers and units exactly. Do NOT add diagnoses or treatment advice. "
+                        'Return strict JSON: {"summary": string, "questions": string[]}.'
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {"summary": summary, "questions": questions},
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+        )
+        parsed = json.loads(resp.choices[0].message.content or "{}")
+        new_summary = str(parsed.get("summary", "")).strip() or summary
+        new_qs = [
+            str(q).strip() for q in parsed.get("questions", []) if str(q).strip()
+        ] or questions
+        guard = await run_output_guardrail(new_summary, new_qs, settings)
+        if not guard.passed:
+            return summary, questions
+        return new_summary, new_qs
+    except Exception:
+        return summary, questions

@@ -13,20 +13,31 @@ import {
   Square,
   Download,
   Printer,
+  Loader2,
 } from "lucide-react";
 import {
   LANGUAGE_OPTIONS,
+  type LanguageCode,
   type ReportAnalysisResponse,
 } from "@/types/lablens";
+import { UI_STRINGS } from "@/lib/i18n";
 import { BiomarkerCard } from "./BiomarkerCard";
 import { CountUp } from "@/components/reactbits/CountUp";
 
 interface ReportDashboardProps {
   report: ReportAnalysisResponse;
+  language: LanguageCode;
+  translating?: boolean;
   onStartOver: () => void;
 }
 
-export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
+export function ReportDashboard({
+  report,
+  language,
+  translating = false,
+  onStartOver,
+}: ReportDashboardProps) {
+  const t = UI_STRINGS[language] || UI_STRINGS.en;
   const [filter, setFilter] = useState<"all" | "attention" | "within">("all");
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -66,10 +77,10 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
       return;
     }
 
-    const langOpt = LANGUAGE_OPTIONS.find((l) => l.code === report.language);
+    const langOpt = LANGUAGE_OPTIONS.find((l) => l.code === language);
     const fullText = [
       report.explanation.summary,
-      "Questions you can ask your doctor:",
+      t.questionsTitle + ":",
       ...report.explanation.questions_for_doctor,
     ].join(" ");
 
@@ -86,30 +97,28 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
 
   const handleExportSummary = () => {
     const lines: string[] = [
-      "LABLENS — PLAIN-LANGUAGE LAB SUMMARY (FOR CLINICIAN / CAREGIVER)",
+      `LABLENS — ${t.overviewTitle.toUpperCase()}`,
       "================================================================",
       "",
-      "OVERVIEW",
       report.explanation.summary,
       "",
-      `COUNTS: ${report.counts.total} total | ${report.counts.within} within range | ${report.counts.above} above range | ${report.counts.below} below range`,
+      `${t.rangeCheckTitle}: ${report.counts.total} ${t.testsLabel} | ${report.counts.within} ${t.withinShort} | ${report.counts.above} ${t.aboveShort} | ${report.counts.below} ${t.belowShort}`,
       "",
-      "INDIVIDUAL MEASUREMENTS",
+      t.breakdownTitle.toUpperCase(),
       ...report.biomarkers.map((b) => {
         const desc =
           b.localized_what_it_measures ||
           b.curated_info?.what_it_measures ||
           "";
-        return `- ${b.display_name}: ${b.value_text} ${b.unit || ""} (Ref: ${
-          b.reference_range.raw || "Not listed"
-        }) -> ${b.flag.toUpperCase()}${desc ? `\n  What it measures: ${desc}` : ""}`;
+        return `- ${b.display_name}: ${b.value_text} ${b.unit || ""} (${t.refLabel} ${
+          b.reference_range.raw || t.notListed
+        }) -> ${b.flag.toUpperCase()}${desc ? `\n  ${t.whatMeasures}: ${desc}` : ""}`;
       }),
       "",
-      "QUESTIONS FOR YOUR DOCTOR",
+      t.questionsTitle.toUpperCase(),
       ...report.explanation.questions_for_doctor.map((q, i) => `${i + 1}. ${q}`),
       "",
-      "MEDICAL DISCLAIMER",
-      "This summary is for educational and informational support only. It does not provide a medical diagnosis or treatment advice. Please discuss all results with a qualified healthcare professional.",
+      t.medicalDisclaimer,
     ];
 
     const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
@@ -133,8 +142,14 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
       >
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span className="rounded-full bg-white/90 px-3 py-1 font-medium text-ink shadow-sm border border-black/[0.06]">
-            {report.is_demo ? "Interactive Sample Report" : "Your Session Report"}
+            {report.is_demo ? t.sampleReportBadge : t.sessionReportBadge}
           </span>
+          {translating && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-50 px-3 py-1 text-xs font-medium text-sage-700">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {t.translatingBanner}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -151,12 +166,12 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
               {speaking ? (
                 <>
                   <Square className="h-3 w-3 fill-current" />
-                  Stop Audio
+                  {t.stopAudio}
                 </>
               ) : (
                 <>
                   <Volume2 className="h-3.5 w-3.5 text-sage-600" />
-                  Listen
+                  {t.listen}
                 </>
               )}
             </button>
@@ -168,7 +183,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
             className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
           >
             <Download className="h-3.5 w-3.5 text-sage-600" />
-            Export .txt
+            {t.exportTxt}
           </button>
 
           <button
@@ -177,7 +192,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
             className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
           >
             <Printer className="h-3.5 w-3.5 text-sage-600" />
-            Print / PDF
+            {t.printPdf}
           </button>
 
           <button
@@ -186,7 +201,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
             className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-ink transition hover:bg-sage-50"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Analyze another
+            {t.analyzeAnother}
           </button>
         </div>
       </motion.div>
@@ -204,14 +219,14 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-sage-600" />
               <h2 className="text-lg font-semibold text-ink">
-                Plain-Language Overview
+                {t.overviewTitle}
               </h2>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-sage-50 px-2.5 py-1 text-[11px] font-medium text-sage-700">
               <ShieldCheck className="h-3.5 w-3.5" />
               {report.explanation.mode === "groq_hybrid"
-                ? "Guardrail Verified"
-                : "Verified Safe Template"}
+                ? t.guardrailVerified
+                : t.safeTemplate}
             </span>
           </div>
 
@@ -220,9 +235,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
           </p>
 
           <p className="mt-4 rounded-xl bg-sage-50/70 px-3.5 py-2.5 text-xs text-muted">
-            Medical Disclaimer: Informational only—not a medical diagnosis or
-            treatment advice. Always discuss your results with a qualified
-            healthcare professional.
+            {t.medicalDisclaimer}
           </p>
         </div>
 
@@ -230,10 +243,10 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
         <div className="flex flex-col justify-between rounded-3xl border border-black/[0.07] bg-white/90 p-6 shadow-soft">
           <div>
             <h3 className="text-sm font-semibold text-ink">
-              Deterministic Range Check
+              {t.rangeCheckTitle}
             </h3>
             <p className="mt-0.5 text-xs text-muted">
-              Computed strictly in code ({report.counts.total} tests)
+              {report.counts.total} {t.testsLabel}
             </p>
           </div>
 
@@ -243,7 +256,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
                 <CountUp to={report.counts.within} />
               </div>
               <div className="mt-0.5 text-[11px] font-medium text-[#137352]">
-                Within
+                {t.withinShort}
               </div>
             </div>
             <div className="rounded-2xl bg-[#FDF1E6] px-2 py-3">
@@ -251,7 +264,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
                 <CountUp to={report.counts.above} />
               </div>
               <div className="mt-0.5 text-[11px] font-medium text-[#A6531B]">
-                Above
+                {t.aboveShort}
               </div>
             </div>
             <div className="rounded-2xl bg-[#EAF0FB] px-2 py-3">
@@ -259,7 +272,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
                 <CountUp to={report.counts.below} />
               </div>
               <div className="mt-0.5 text-[11px] font-medium text-[#2F5597]">
-                Below
+                {t.belowShort}
               </div>
             </div>
           </div>
@@ -277,7 +290,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
           <div className="flex items-center gap-2">
             <MessageSquareHeart className="h-4 w-4 text-sage-600" />
             <h2 className="text-base font-semibold text-ink">
-              Helpful Questions for Your Doctor Visit
+              {t.questionsTitle}
             </h2>
           </div>
           <button
@@ -288,12 +301,12 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
             {copied ? (
               <>
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
-                Copied!
+                {t.copied}
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                Copy questions
+                {t.copyQuestions}
               </>
             )}
           </button>
@@ -317,15 +330,13 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
       {/* Filter Bar + Biomarkers Grid */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-ink">
-            Individual Test Breakdown
-          </h2>
+          <h2 className="text-lg font-semibold text-ink">{t.breakdownTitle}</h2>
 
           <div className="inline-flex rounded-full border border-black/[0.06] bg-white/80 p-1 print:hidden">
             {[
-              { id: "all", label: `All (${report.counts.total})` },
-              { id: "attention", label: `Outside Range (${attentionCount})` },
-              { id: "within", label: `Within Range (${report.counts.within})` },
+              { id: "all", label: `${t.filterAll} (${report.counts.total})` },
+              { id: "attention", label: `${t.filterOutside} (${attentionCount})` },
+              { id: "within", label: `${t.filterWithin} (${report.counts.within})` },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -345,7 +356,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
 
         {filteredBiomarkers.length === 0 ? (
           <div className="rounded-2xl border border-black/[0.06] bg-white/80 p-8 text-center text-sm text-muted">
-            No tests match this filter.
+            {t.noTestsMatch}
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -354,6 +365,7 @@ export function ReportDashboard({ report, onStartOver }: ReportDashboardProps) {
                 key={`${item.raw_name}-${idx}`}
                 item={item}
                 index={idx}
+                language={language}
               />
             ))}
           </div>

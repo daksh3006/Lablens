@@ -40,6 +40,7 @@ export interface ParsedBiomarker {
   range_position: number | null;
   curated_info: CuratedTestInfo | null;
   localized_what_it_measures?: string | null;
+  localized_why_ordered?: string | null;
 }
 
 export interface ExplanationOutput {

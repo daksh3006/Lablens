@@ -13,17 +13,16 @@ import {
   Table2,
   Plus,
   Trash2,
-  Languages,
 } from "lucide-react";
 import { BlurText } from "@/components/reactbits/BlurText";
 import { SpotlightCard } from "@/components/reactbits/SpotlightCard";
-import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/lablens";
+import { UI_STRINGS } from "@/lib/i18n";
+import type { LanguageCode } from "@/types/lablens";
 
 interface UploadStageProps {
   loading: boolean;
   error: string | null;
   language: LanguageCode;
-  onLanguageChange: (lang: LanguageCode) => void;
   onUploadFile: (file: File) => void;
   onAnalyzeText: (text: string) => void;
   onRunDemo: () => void;
@@ -48,26 +47,22 @@ const INITIAL_MANUAL_ROWS: ManualRow[] = [
   { name: "WBC", value: "6.8", unit: "10^3/uL", range: "4.0 - 11.0" },
 ];
 
-const ANALYSIS_STEPS = [
-  "Extracting lab values securely",
-  "Comparing against your report's reference ranges in code",
-  "Generating calm summary & doctor questions via safety guardrail",
-];
-
 export function UploadStage({
   loading,
   error,
   language,
-  onLanguageChange,
   onUploadFile,
   onAnalyzeText,
   onRunDemo,
 }: UploadStageProps) {
+  const t = UI_STRINGS[language] || UI_STRINGS.en;
   const [dragActive, setDragActive] = useState(false);
   const [mode, setMode] = useState<"upload" | "manual" | "paste">("upload");
   const [pastedText, setPastedText] = useState("");
   const [manualRows, setManualRows] = useState<ManualRow[]>(INITIAL_MANUAL_ROWS);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const analysisSteps = [t.step1, t.step2, t.step3];
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -107,19 +102,22 @@ export function UploadStage({
       >
         <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sage-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-sage-700 shadow-sm backdrop-blur">
           <ShieldCheck className="h-3.5 w-3.5 text-sage-600" />
-          <span>Session-only · Auto-deletes in 24h · No diagnosis or tracking</span>
+          <span>{t.heroPill}</span>
         </div>
 
         <h1 className="mx-auto max-w-2xl text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
-          <BlurText text="Understand your lab report," />{" "}
+          <BlurText key={`h1a-${language}`} text={t.heroTitleStart} />{" "}
           <span className="font-serif italic font-normal text-sage-600">
-            <BlurText text="calmly and clearly." delayOffset={0.24} />
+            <BlurText
+              key={`h1b-${language}`}
+              text={t.heroTitleAccent}
+              delayOffset={0.18}
+            />
           </span>
         </h1>
 
         <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-          Upload a PDF or photo, enter values manually, or paste lab lines.
-          Every value is checked deterministically against reference ranges.
+          {t.heroSubtitle}
         </p>
       </motion.div>
 
@@ -130,7 +128,7 @@ export function UploadStage({
         transition={{ duration: 0.6, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
         className="mt-9 rounded-3xl border border-black/[0.07] bg-white/85 p-5 shadow-soft backdrop-blur-md sm:p-7"
       >
-        {/* Mode switcher + Language + Demo */}
+        {/* Mode switcher + Demo */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex flex-wrap rounded-full bg-sage-50 p-1">
             <button
@@ -143,7 +141,7 @@ export function UploadStage({
               }`}
             >
               <UploadCloud className="h-3.5 w-3.5" />
-              Upload PDF / Photo
+              {t.tabUpload}
             </button>
             <button
               type="button"
@@ -155,7 +153,7 @@ export function UploadStage({
               }`}
             >
               <Table2 className="h-3.5 w-3.5" />
-              Manual Entry
+              {t.tabManual}
             </button>
             <button
               type="button"
@@ -167,37 +165,19 @@ export function UploadStage({
               }`}
             >
               <ClipboardPaste className="h-3.5 w-3.5" />
-              Paste Text
+              {t.tabPaste}
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 text-xs text-muted shadow-sm">
-              <Languages className="h-3.5 w-3.5 text-sage-600" />
-              <select
-                value={language}
-                onChange={(e) => onLanguageChange(e.target.value as LanguageCode)}
-                aria-label="Output language"
-                className="bg-transparent text-xs font-medium text-ink focus:outline-none"
-              >
-                {LANGUAGE_OPTIONS.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={onRunDemo}
-              className="group inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50/90 px-4 py-1.5 text-xs font-semibold text-sage-700 transition hover:border-sage-500/40 hover:bg-sage-100 disabled:opacity-50"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-sage-600 transition-transform group-hover:rotate-12" />
-              Try Demo
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onRunDemo}
+            className="group inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50/90 px-4 py-1.5 text-xs font-semibold text-sage-700 transition hover:border-sage-500/40 hover:bg-sage-100 disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-sage-600 transition-transform group-hover:rotate-12" />
+            {t.tryDemo}
+          </button>
         </div>
 
         <AnimatePresence mode="wait">
@@ -213,10 +193,10 @@ export function UploadStage({
                 <Loader2 className="h-6 w-6 animate-spin text-sage-600" />
               </div>
               <p className="text-base font-semibold text-ink">
-                Reviewing your report carefully...
+                {t.analyzingTitle}
               </p>
               <div className="mt-5 space-y-2.5 text-left">
-                {ANALYSIS_STEPS.map((step, i) => (
+                {analysisSteps.map((step, i) => (
                   <motion.div
                     key={step}
                     initial={{ opacity: 0, x: -8 }}
@@ -265,12 +245,8 @@ export function UploadStage({
               >
                 <FileText className="h-6 w-6" />
               </motion.div>
-              <p className="text-base font-semibold text-ink">
-                Drop your lab report here, or click to browse
-              </p>
-              <p className="mt-1.5 text-xs text-muted">
-                Supports PDF, PNG, JPG, WEBP up to 15 MB · Encrypted &amp; auto-purged after 24 hours
-              </p>
+              <p className="text-base font-semibold text-ink">{t.dropTitle}</p>
+              <p className="mt-1.5 text-xs text-muted">{t.dropSub}</p>
             </motion.div>
           ) : mode === "manual" ? (
             <motion.div
@@ -282,10 +258,10 @@ export function UploadStage({
             >
               <div className="space-y-2">
                 <div className="hidden grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid">
-                  <span className="col-span-4">Test Name</span>
-                  <span className="col-span-2">Result</span>
-                  <span className="col-span-2">Unit</span>
-                  <span className="col-span-3">Reference Range</span>
+                  <span className="col-span-4">{t.colTestName}</span>
+                  <span className="col-span-2">{t.colResult}</span>
+                  <span className="col-span-2">{t.colUnit}</span>
+                  <span className="col-span-3">{t.colRange}</span>
                   <span className="col-span-1" />
                 </div>
 
@@ -296,7 +272,7 @@ export function UploadStage({
                   >
                     <input
                       type="text"
-                      placeholder="e.g. Hemoglobin"
+                      placeholder="Hemoglobin"
                       value={row.name}
                       onChange={(e) => updateRow(idx, "name", e.target.value)}
                       className="rounded-xl border border-sage-200 bg-white px-3 py-2 text-xs text-ink focus:border-sage-500 focus:outline-none sm:col-span-4"
@@ -350,7 +326,7 @@ export function UploadStage({
                   className="inline-flex items-center gap-1.5 rounded-full border border-sage-200 bg-white px-3.5 py-1.5 text-xs font-medium text-sage-700 hover:bg-sage-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Add another test
+                  {t.addRow}
                 </button>
 
                 <button
@@ -359,7 +335,7 @@ export function UploadStage({
                   onClick={handleManualSubmit}
                   className="rounded-full bg-sage-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sage-700 disabled:opacity-40"
                 >
-                  Explain Entered Values
+                  {t.explainManual}
                 </button>
               </div>
             </motion.div>
@@ -375,7 +351,7 @@ export function UploadStage({
                 rows={6}
                 value={pastedText}
                 onChange={(e) => setPastedText(e.target.value)}
-                placeholder="Paste lab lines, e.g. Hemoglobin: 11.4 g/dL (12.0 - 15.5)"
+                placeholder={t.pastePlaceholder}
                 className="w-full rounded-2xl border border-sage-200 bg-sage-50/30 p-4 font-mono text-xs text-ink placeholder:text-muted/60 focus:border-sage-500 focus:bg-white focus:outline-none"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -384,7 +360,7 @@ export function UploadStage({
                   onClick={() => setPastedText(SAMPLE_PASTE)}
                   className="text-xs font-medium text-sage-700 underline underline-offset-4 hover:text-sage-600"
                 >
-                  Insert sample text
+                  {t.insertSample}
                 </button>
                 <button
                   type="button"
@@ -392,7 +368,7 @@ export function UploadStage({
                   onClick={() => onAnalyzeText(pastedText)}
                   className="rounded-full bg-sage-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sage-700 disabled:opacity-40"
                 >
-                  Explain Pasted Results
+                  {t.explainPasted}
                 </button>
               </div>
             </motion.div>
@@ -418,18 +394,9 @@ export function UploadStage({
         className="mt-8 grid gap-4 sm:grid-cols-3"
       >
         {[
-          {
-            title: "Deterministic Range Checks",
-            desc: "High, low, and normal flags are computed strictly in code against your lab's numbers—never guessed by AI.",
-          },
-          {
-            title: "Curated + Guarded Explanations",
-            desc: "Descriptions come from our structured knowledge base, with an output safety filter blocking diagnosis or drug advice.",
-          },
-          {
-            title: "Ephemeral by Default",
-            desc: "No account required. Delete your report and parsed data in one click anytime, or let it auto-expire in 24 hours.",
-          },
+          { title: t.pillar1Title, desc: t.pillar1Desc },
+          { title: t.pillar2Title, desc: t.pillar2Desc },
+          { title: t.pillar3Title, desc: t.pillar3Desc },
         ].map((item) => (
           <SpotlightCard
             key={item.title}
