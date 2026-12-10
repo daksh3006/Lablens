@@ -206,7 +206,7 @@ function AnalyzeWorkspace() {
                 onClick={() => setWorkspaceTab("single")}
                 className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   workspaceTab === "single"
-                    ? "bg-sage-600 text-white shadow-sm"
+                    ? "bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] text-white shadow-sm"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -218,7 +218,7 @@ function AnalyzeWorkspace() {
                 onClick={() => setWorkspaceTab("compare")}
                 className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   workspaceTab === "compare"
-                    ? "bg-sage-600 text-white shadow-sm"
+                    ? "bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] text-white shadow-sm"
                     : "text-muted hover:text-ink"
                 }`}
               >

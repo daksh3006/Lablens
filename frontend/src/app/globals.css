@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --ll-canvas: #f7f9f7;
+  --ll-canvas: #eef7f8;
   --ll-surface: #ffffff;
-  --ll-ink: #11221e;
-  --ll-muted: #4b635d;
-  --ll-border: rgba(17, 34, 30, 0.09);
+  --ll-ink: #0d2440;
+  --ll-muted: #466178;
+  --ll-border: rgba(13, 148, 136, 0.14);
 }
 
 html {
@@ -19,12 +19,4 @@ body {
   color: var(--ll-ink);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
-}
-
-/* Soft ambient breathing background */
-.ambient-backdrop {
-  background:
-    radial-gradient(60rem 40rem at 10% -5%, rgba(167, 215, 197, 0.35), transparent 65%),
-    radial-gradient(48rem 34rem at 92% 8%, rgba(212, 229, 247, 0.32), transparent 60%),
-    radial-gradient(42rem 30rem at 50% 95%, rgba(247, 226, 206, 0.28), transparent 65%);
 }

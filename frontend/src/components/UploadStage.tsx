@@ -107,7 +107,7 @@ export function UploadStage({
 
         <h1 className="mx-auto max-w-2xl text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
           <BlurText key={`h1a-${language}`} text={t.heroTitleStart} />{" "}
-          <span className="font-serif italic font-normal text-sage-600">
+          <span className="bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] bg-clip-text font-serif italic font-normal text-transparent">
             <BlurText
               key={`h1b-${language}`}
               text={t.heroTitleAccent}
@@ -173,9 +173,9 @@ export function UploadStage({
             type="button"
             disabled={loading}
             onClick={onRunDemo}
-            className="group inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50/90 px-4 py-1.5 text-xs font-semibold text-sage-700 transition hover:border-sage-500/40 hover:bg-sage-100 disabled:opacity-50"
+            className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 disabled:opacity-50"
           >
-            <Sparkles className="h-3.5 w-3.5 text-sage-600 transition-transform group-hover:rotate-12" />
+            <Sparkles className="h-3.5 w-3.5 text-white transition-transform group-hover:rotate-12" />
             {t.tryDemo}
           </button>
         </div>

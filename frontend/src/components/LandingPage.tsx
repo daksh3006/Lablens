@@ -147,7 +147,7 @@ export function LandingPage() {
             </button>
             <Link
               href="/analyze"
-              className="inline-flex items-center gap-1.5 rounded-full bg-sage-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sage-700"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
             >
               Open Analyzer
               <ArrowRight className="h-3.5 w-3.5" />
@@ -175,7 +175,7 @@ export function LandingPage() {
               <h1 className="text-4xl font-semibold tracking-tight text-ink sm:text-5xl lg:text-[3.25rem] lg:leading-[1.1]">
                 <BlurText text="Your lab report," />
                 <br />
-                <span className="font-serif italic font-normal text-sage-600">
+                <span className="bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] bg-clip-text font-serif italic font-normal text-transparent">
                   <BlurText text="translated with calm clarity." delayOffset={0.2} />
                 </span>
               </h1>
@@ -200,7 +200,7 @@ export function LandingPage() {
               >
                 <Link
                   href="/analyze"
-                  className="group inline-flex items-center gap-2 rounded-full bg-sage-600 px-6 py-3 text-sm font-semibold text-white shadow-soft transition hover:bg-sage-700"
+                  className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-6 py-3 text-sm font-semibold text-white shadow-soft transition hover:opacity-95"
                 >
                   Upload Your Lab Report
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -328,7 +328,7 @@ export function LandingPage() {
         </section>
 
         {/* Calm Stats Strip */}
-        <section className="border-y border-black/[0.05] bg-white/60 backdrop-blur-sm">
+        <section className="border-y border-teal-900/[0.08] bg-gradient-to-r from-[#E6F8F6]/85 via-white/80 to-[#E8F1FE]/85 backdrop-blur-sm">
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 md:grid-cols-4">
             {[
               { value: 35, suffix: "+", label: "Curated lab biomarkers" },
@@ -471,10 +471,10 @@ export function LandingPage() {
 
         {/* Bottom CTA */}
         <section className="mx-auto max-w-5xl px-4 pb-20 sm:px-6">
-          <SpotlightCard className="rounded-3xl border border-sage-200 bg-gradient-to-br from-white via-sage-50/70 to-white p-8 text-center shadow-soft sm:p-12">
+          <SpotlightCard className="rounded-3xl border border-teal-200/80 bg-gradient-to-br from-[#E6F8F6]/90 via-white/95 to-[#E8F1FE]/90 p-8 text-center shadow-soft sm:p-12">
             <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
               Ready to understand your report{" "}
-              <span className="font-serif italic font-normal text-sage-600">
+              <span className="bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] bg-clip-text font-serif italic font-normal text-transparent">
                 without the guesswork?
               </span>
             </h2>
@@ -485,7 +485,7 @@ export function LandingPage() {
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
               <Link
                 href="/analyze"
-                className="inline-flex items-center gap-2 rounded-full bg-sage-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-sage-700"
+                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#2563EB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
               >
                 Analyze My Report Now
                 <ArrowRight className="h-4 w-4" />
