@@ -21,6 +21,7 @@ class OCRResult:
     text: str
     engine_used: str
     page_count: int
+    secondary_text: str | None = None
 
 
 def _group_tokens_into_rows(
@@ -208,19 +209,19 @@ def _find_tesseract_cmd() -> str | None:
 
 
 def _preprocess_for_ocr(img):
-    """Correct EXIF orientation, upscale small screenshots, cap oversized photos, and boost contrast."""
+    """Correct EXIF orientation, upscale small screenshots, cap size for fast low-RAM Tesseract."""
     from PIL import Image, ImageOps
 
     oriented = ImageOps.exif_transpose(img)
     gray = oriented.convert("L")
-    scale = max(1, min(4, round(2200 / max(1, gray.width))))
+    scale = max(1, min(3, round(1600 / max(1, gray.width))))
     if scale > 1:
         gray = gray.resize(
             (gray.width * scale, gray.height * scale),
             Image.Resampling.LANCZOS,
         )
-    elif max(gray.width, gray.height) > 2400:
-        gray.thumbnail((2400, 2400), Image.Resampling.LANCZOS)
+    if max(gray.width, gray.height) > 1800:
+        gray.thumbnail((1800, 1800), Image.Resampling.LANCZOS)
     return ImageOps.autocontrast(gray)
 
 
@@ -244,7 +245,7 @@ def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
 
 
 def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings) -> str:
-    """Use Groq Vision strictly for row-by-row JSON lab transcription (never range flagging)."""
+    """Use Groq Vision strictly for verbatim single-line transcription (never column-splitting)."""
     import json
     from groq import Groq
 
@@ -253,15 +254,14 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
         timeout=settings.groq_timeout_seconds,
     )
     prompt = (
-        "Extract ONLY the laboratory test rows from this image strictly row by row.\n"
-        "Return strict JSON: "
-        '{"rows": [{"test_name": string, "result": string, "unit": string, "reference_range": string}]}.\n'
-        "CRITICAL ALIGNMENT RULES:\n"
-        "- Read strictly across ONE printed horizontal line at a time.\n"
-        "- Include any H or L flag glued to or next to the result (e.g. '134L', '4.9H', '3.0L') inside \"result\".\n"
-        "- NEVER shift or borrow a unit or reference range from a row above or below. If a cell is blank on that row (e.g. B/C RATIO or RISK RATIO), use \"\".\n"
-        "- Ignore footnote markers like '=1=' and ignore any 'COMMENTS' / 'FEMALE RATIO / MALE RATIO' reference tables at the bottom.\n"
-        "- Copy test names (e.g. VLDL CHOL, LDL CHOL), numbers, decimal points, and ranges verbatim.\n"
+        "Transcribe ONLY the laboratory test rows from this image strictly one printed line at a time.\n"
+        'Return strict JSON: {"lines": ["<exact printed line>", ...]}.\n'
+        "CRITICAL RULES:\n"
+        "- Each string in 'lines' MUST be ONE complete horizontal line exactly as printed left-to-right "
+        "(e.g., \"SODIUM 134L MMOL/L 136-146\", \"B/C RATIO 21H 6-20\", \"VLDL CHOL 12 MG/DL <40\", \"RISK RATIO 3.21\").\n"
+        "- Keep glued flags like 134L, 4.9H, 3.0L attached to the number.\n"
+        "- NEVER borrow a unit or reference range from another row when a column is blank on that line.\n"
+        "- Ignore footnote markers like '=1=' and ignore any 'COMMENTS' / 'FEMALE RATIO / MALE RATIO' tables at the bottom.\n"
         "- Omit patient name, patient ID, DOB, age, sex, doctor name, and hospital header."
     )
 
@@ -293,6 +293,12 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
             continue
         try:
             data = json.loads(content)
+            lines_list = data.get("lines") if isinstance(data, dict) else None
+            if isinstance(lines_list, list):
+                cleaned_lines = [str(line).strip() for line in lines_list if str(line).strip()]
+                if cleaned_lines:
+                    pages.append("\n".join(cleaned_lines))
+                    continue
             rows = data.get("rows") if isinstance(data, dict) else None
             if isinstance(rows, list):
                 row_lines = []
@@ -307,7 +313,7 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
                     ]
                     cleaned = [p for p in parts if p]
                     if len(cleaned) >= 2:
-                        row_lines.append(" | ".join(cleaned))
+                        row_lines.append(" ".join(cleaned))
                 if row_lines:
                     pages.append("\n".join(row_lines))
                     continue
@@ -390,6 +396,39 @@ def extract_report_text(
         text = _extract_with_document_ai(images, settings)
         return OCRResult(text=text, engine_used="google_document_ai", page_count=page_count)
     if provider == "groq_vision":
+        has_tess = bool(_find_tesseract_cmd())
+        if has_tess and len(images) <= 2:
+            from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
+
+            tess_text = ""
+            vision_text = ""
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_tess = pool.submit(_extract_with_tesseract, images)
+                f_vis = pool.submit(_extract_with_groq_vision, images, settings)
+                try:
+                    vision_text = f_vis.result(timeout=settings.groq_timeout_seconds + 5)
+                except Exception as exc:
+                    logger.warning("Groq Vision OCR failed in dual mode (%s)", type(exc).__name__)
+                try:
+                    tess_text = f_tess.result(timeout=22.0)
+                except FuturesTimeout:
+                    logger.warning("Tesseract OCR timed out in dual mode; continuing with Vision OCR")
+                except Exception as exc:
+                    logger.warning("Tesseract OCR failed in dual mode (%s)", type(exc).__name__)
+
+            if tess_text and vision_text:
+                return OCRResult(
+                    text=tess_text,
+                    secondary_text=vision_text,
+                    engine_used="dual_tesseract_vision",
+                    page_count=page_count,
+                )
+            if tess_text:
+                return OCRResult(text=tess_text, engine_used="tesseract_local", page_count=page_count)
+            if vision_text:
+                return OCRResult(text=vision_text, engine_used="groq_vision_ocr", page_count=page_count)
+            raise OCRUnavailableError("Both Tesseract and Groq Vision failed to extract readable text.")
+
         try:
             text = _extract_with_groq_vision(images, settings)
             if text:
@@ -397,9 +436,9 @@ def extract_report_text(
             logger.warning("Groq Vision OCR returned empty text; falling back if Tesseract is available")
         except Exception as exc:
             logger.warning("Groq Vision OCR failed (%s); falling back if Tesseract is available", type(exc).__name__)
-            if not _find_tesseract_cmd():
+            if not has_tess:
                 raise
-        if _find_tesseract_cmd():
+        if has_tess:
             text = _extract_with_tesseract(images)
             return OCRResult(text=text, engine_used="tesseract_local", page_count=page_count)
         raise OCRUnavailableError(

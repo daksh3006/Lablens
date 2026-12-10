@@ -305,3 +305,40 @@ def test_unflagged_outlier_and_unitless_ratio_trigger_verify():
     assert by_id["ast"].needs_verification is True
     assert by_id["bun_creatinine_ratio"].flag == "verify"
     assert by_id["bun_creatinine_ratio"].needs_verification is True
+
+
+def test_section_shift_magnesium_and_dual_merge_and_summary():
+    """Verify Magnesium missing-range section-shift rule, dual-OCR merge, and surfaced H/L flags."""
+    from app.services.explainer import build_safe_template_explanation
+    from app.services.parser import merge_dual_ocr_results
+
+    _, alias_index = load_knowledge_base()
+    shifted_raw = (
+        "CHEMISTRY\n"
+        "SODIUM 134L MMOL/L 136-146\n"
+        "B/C RATIO 21H MG/DL 8.7-10.2\n"
+        "CALCIUM 8.9 G/DL 0.0-1.0\n"
+        "ALBUMIN 3.0L G/DL 3.4-4.3\n"
+        "MAGNESIUM 2.1\n"
+        "CORONARY RISK PROFILE\n"
+        "RISK RATIO 3.21\n"
+    )
+    items = parse_lab_report(shifted_raw, alias_index)
+    by_id = {item.matched_test_id: item for item in items}
+    # Magnesium in shifted CHEMISTRY becomes verify; Risk Ratio in unshifted CORONARY RISK PROFILE stays unknown
+    assert by_id["magnesium"].flag == "verify"
+    assert by_id["risk_ratio"].flag == "unknown"
+
+    expl = build_safe_template_explanation(items)
+    assert "Magnesium" in expl.summary
+    assert "The report itself marks BUN / Creatinine Ratio with H." in expl.summary
+
+    # Dual-OCR merge: noisy unit in primary gets cleaned by valid unit in secondary,
+    # while value/range disagreement triggers Verify.
+    tess = parse_lab_report("RBC 3.3 107 Gul 3.5-5.50\nGLUCOSE 151H MG/DL 70-110\n", alias_index)
+    vis = parse_lab_report("RBC 3.3 10^6/uL 3.5-5.50\nGLUCOSE 115 MG/DL 70-110\n", alias_index)
+    merged = merge_dual_ocr_results(tess, vis)
+    m_by_id = {item.matched_test_id: item for item in merged}
+    assert m_by_id["rbc"].flag == "below"
+    assert m_by_id["rbc"].unit == "10^6/uL"
+    assert m_by_id["glucose"].flag == "verify"

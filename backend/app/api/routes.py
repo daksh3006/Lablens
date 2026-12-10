@@ -28,8 +28,13 @@ from app.services.explainer import (
     translate_comparison_summary,
 )
 from app.services.knowledge_base import load_knowledge_base
-from app.services.ocr import OCRUnavailableError, extract_report_text
-from app.services.parser import count_candidate_lab_rows, parse_lab_report, redact_pii_lines
+from app.services.ocr import OCRResult, OCRUnavailableError, extract_report_text
+from app.services.parser import (
+    count_candidate_lab_rows,
+    merge_dual_ocr_results,
+    parse_lab_report,
+    redact_pii_lines,
+)
 from app.services.storage import LocalEphemeralStorage, build_storage
 
 router = APIRouter(prefix="/api", tags=["lablens"])
@@ -110,6 +115,21 @@ async def purge_expired_reports(db: AsyncSession, settings: Settings) -> int:
     return count
 
 
+def _parse_with_optional_dual(
+    raw_text: str,
+    secondary_raw_text: str | None,
+    alias_index: dict,
+):
+    cleaned_primary = redact_pii_lines(raw_text)
+    primary_rows = parse_lab_report(cleaned_primary, alias_index)
+    if secondary_raw_text and secondary_raw_text.strip():
+        cleaned_secondary = redact_pii_lines(secondary_raw_text)
+        secondary_rows = parse_lab_report(cleaned_secondary, alias_index)
+        if secondary_rows:
+            return cleaned_primary, merge_dual_ocr_results(primary_rows, secondary_rows)
+    return cleaned_primary, primary_rows
+
+
 async def _run_pipeline_and_store(
     raw_text: str,
     ocr_engine_used: str,
@@ -119,12 +139,14 @@ async def _run_pipeline_and_store(
     db: AsyncSession,
     settings: Settings,
     language: str = "en",
+    secondary_raw_text: str | None = None,
 ) -> ReportAnalysisResponse:
     await purge_expired_reports(db, settings)
 
     _, alias_index = load_knowledge_base()
-    cleaned_text = redact_pii_lines(raw_text)
-    biomarkers = parse_lab_report(cleaned_text, alias_index)
+    cleaned_text, biomarkers = _parse_with_optional_dual(
+        raw_text, secondary_raw_text, alias_index
+    )
     candidate_count = count_candidate_lab_rows(cleaned_text)
     extraction_warning: str | None = None
     if not is_demo and candidate_count > len(biomarkers):
@@ -251,7 +273,7 @@ async def analyze_pasted_text(
 async def _validate_and_extract_upload(
     file: UploadFile,
     settings: Settings,
-) -> tuple[bytes, str, str, str, str]:
+) -> tuple[bytes, str, str, OCRResult]:
     content_type = (file.content_type or "").lower()
     filename = file.filename or "report"
     if content_type and content_type not in _ALLOWED_MIME and not filename.lower().endswith(
@@ -283,7 +305,7 @@ async def _validate_and_extract_upload(
             detail="Could not extract readable text from this file. Try a clearer image or digital PDF.",
         ) from exc
 
-    return file_bytes, content_type, filename, ocr_res.text, ocr_res.engine_used
+    return file_bytes, content_type, filename, ocr_res
 
 
 @router.post("/reports/analyze", response_model=ReportAnalysisResponse)
@@ -295,7 +317,7 @@ async def analyze_uploaded_report(
     settings: Settings = Depends(get_settings),
 ) -> ReportAnalysisResponse:
     """Upload a PDF or image lab report, store ephemerally, extract, flag deterministically, and explain safely."""
-    file_bytes, content_type, filename, extracted_text, engine_used = (
+    file_bytes, content_type, filename, ocr_res = (
         await _validate_and_extract_upload(file, settings)
     )
 
@@ -306,8 +328,9 @@ async def analyze_uploaded_report(
     await storage.put_bytes(storage_key, file_bytes, content_type or "application/octet-stream", expires_at)
 
     return await _run_pipeline_and_store(
-        raw_text=extracted_text,
-        ocr_engine_used=engine_used,
+        raw_text=ocr_res.text,
+        secondary_raw_text=ocr_res.secondary_text,
+        ocr_engine_used=ocr_res.engine_used,
         storage_key=storage_key,
         session_token=x_session_token,
         is_demo=False,
@@ -349,29 +372,30 @@ async def compare_two_reports(
     settings: Settings = Depends(get_settings),
 ) -> ComparisonResponse:
     """Compare two lab reports from different dates where test names and units match."""
+    _, alias_index = load_knowledge_base()
     if use_demo:
         raw_a = _DEMO_OLDER_COMPARE
         raw_b = _DEMO_NEWER_COMPARE
         older_label = older_label or "3 Months Ago"
         newer_label = newer_label or "Today"
+        older_items = parse_lab_report(redact_pii_lines(raw_a), alias_index)
+        newer_items = parse_lab_report(redact_pii_lines(raw_b), alias_index)
     else:
         if file_a is not None:
-            _, _, _, raw_a, _ = await _validate_and_extract_upload(file_a, settings)
+            _, _, _, ocr_a = await _validate_and_extract_upload(file_a, settings)
+            _, older_items = _parse_with_optional_dual(ocr_a.text, ocr_a.secondary_text, alias_index)
         elif text_a and text_a.strip():
-            raw_a = text_a
+            older_items = parse_lab_report(redact_pii_lines(text_a), alias_index)
         else:
             raise HTTPException(status_code=400, detail="Please provide the earlier report (file or text).")
 
         if file_b is not None:
-            _, _, _, raw_b, _ = await _validate_and_extract_upload(file_b, settings)
+            _, _, _, ocr_b = await _validate_and_extract_upload(file_b, settings)
+            _, newer_items = _parse_with_optional_dual(ocr_b.text, ocr_b.secondary_text, alias_index)
         elif text_b and text_b.strip():
-            raw_b = text_b
+            newer_items = parse_lab_report(redact_pii_lines(text_b), alias_index)
         else:
             raise HTTPException(status_code=400, detail="Please provide the newer report (file or text).")
-
-    _, alias_index = load_knowledge_base()
-    older_items = parse_lab_report(redact_pii_lines(raw_a), alias_index)
-    newer_items = parse_lab_report(redact_pii_lines(raw_b), alias_index)
 
     comp = compare_biomarker_lists(
         older=older_items,

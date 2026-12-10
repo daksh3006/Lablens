@@ -68,6 +68,14 @@ _LOCALIZED_FALLBACK_QS = {
 }
 
 
+def _format_name_list(names: list[str], limit: int = 10) -> str:
+    """Format test names cleanly, appending 'and N other(s)' instead of silently truncating."""
+    if len(names) <= limit:
+        return ", ".join(names)
+    remaining = len(names) - limit
+    return f"{', '.join(names[:limit])}, and {remaining} other{'s' if remaining != 1 else ''}"
+
+
 def build_safe_template_explanation(
     biomarkers: list[ParsedBiomarker],
     notes: list[str] | None = None,
@@ -118,18 +126,22 @@ def build_safe_template_explanation(
         f"{within_count} {'is' if within_count == 1 else 'are'} within the ranges printed on the report."
     ]
     if above_items:
-        names = ", ".join(b.display_name for b in above_items[:6])
+        names = _format_name_list([b.display_name for b in above_items], limit=10)
         sentences.append(f"{names} {'is' if len(above_items) == 1 else 'are'} above the ranges printed on the report.")
     if below_items:
-        names = ", ".join(b.display_name for b in below_items[:6])
+        names = _format_name_list([b.display_name for b in below_items], limit=10)
         sentences.append(f"{names} {'is' if len(below_items) == 1 else 'are'} below the ranges printed on the report.")
     if unknown_count:
         sentences.append(f"{unknown_count} {'has' if unknown_count == 1 else 'have'} no comparable numeric range listed on the report.")
     if verify_items:
-        vnames = ", ".join(b.display_name for b in verify_items[:6])
+        vnames = _format_name_list([b.display_name for b in verify_items], limit=10)
         sentences.append(
             f"Please verify {vnames} against your original paper report—the extracted unit or range looked unusual and was excluded from the above/below counts."
         )
+        flagged_verify = [b for b in verify_items if b.printed_flag]
+        if flagged_verify:
+            marks = ", ".join(f"{b.display_name} with {b.printed_flag}" for b in flagged_verify)
+            sentences.append(f"The report itself marks {marks}.")
     sentences.append("Your clinician can explain what these results mean for you.")
     summary = " ".join(sentences)
 
@@ -142,7 +154,7 @@ def build_safe_template_explanation(
             f"My {b.display_name} ({val_display}) is {direction} the range printed on my report. What does this result mean for me?"
         )
     if verify_items:
-        vnames = ", ".join(b.display_name for b in verify_items[:4])
+        vnames = _format_name_list([b.display_name for b in verify_items], limit=10)
         questions.append(
             f"Could we confirm the printed values and units on my original report for {vnames}?"
         )
@@ -214,6 +226,7 @@ async def generate_hybrid_explanation(
                 "unit": b.unit,
                 "reference_range": b.reference_range.raw,
                 "deterministic_flag": b.flag,
+                "printed_flag": b.printed_flag,
                 "needs_verification": b.needs_verification,
                 "verification_reason": b.verification_reason,
                 "curated_what_it_measures": (
@@ -243,7 +256,7 @@ async def generate_hybrid_explanation(
         "NEVER name medications or treatments, NEVER mention or ask about causes (never use words like 'cause', 'diet', 'dietary', 'lifestyle', 'hydration', 'medication', 'improve'), "
         "NEVER tell users to ignore results or 'don't worry', and NEVER change deterministic_flag values ('within', 'below', 'above', 'unknown', 'verify'). "
         "ALWAYS say 'ranges printed on the report' (never say 'normal ranges' or 'normal'). "
-        "Any item with deterministic_flag == 'verify' (needs_verification=true) MUST NOT be described as high or low; instead, add a clear notice in the summary asking the user to double-check those rows against the original printed report. "
+        "Any item with deterministic_flag == 'verify' (needs_verification=true) MUST NOT be described as high or low; instead, name all such rows (or state 'and N others') and ask the user to double-check them against the original printed report. If any 'verify' row has a printed_flag (e.g. 'H' or 'L'), explicitly state that the report itself marks that test with that flag. "
         "Use ONLY the provided counts, deterministic_flag, and curated_what_it_measures facts. "
         f"ALL output text MUST be written naturally in {lang_name}. "
         "Return strict JSON with keys:\n"

@@ -280,6 +280,132 @@ def count_candidate_lab_rows(cleaned_text: str) -> int:
     return count
 
 
+_SECTION_HEADER_RE = re.compile(
+    r"^(?:-+\s*)?(chemistry|coronary\s+risk\s+profile|lipid\s+panel|complete\s+blood\s+count|hematology|liver\s+function|kidney\s+function)\b",
+    re.IGNORECASE,
+)
+_UNITLESS_TEST_IDS = {"bun_creatinine_ratio", "risk_ratio"}
+
+
+def _mark_verify(item: ParsedBiomarker, reason: str) -> None:
+    """Mark a parsed biomarker as needing manual verification and hide misleading range bars."""
+    item.flag = "verify"
+    item.needs_verification = True
+    item.range_position = None
+    item.verification_reason = reason
+
+
+def _section_bucket(item: ParsedBiomarker, explicit_section: str) -> str:
+    if explicit_section != "general":
+        return explicit_section
+    return "lipid" if item.panel == "Lipid Panel" else "non_lipid"
+
+
+def _apply_post_parse_checks(
+    results: list[ParsedBiomarker],
+    section_map: dict[int, str] | None = None,
+) -> list[ParsedBiomarker]:
+    """Apply report-level H/L consistency and section-shift rules after parsing all rows."""
+    uses_flags = any(b.printed_flag for b in results)
+    if uses_flags:
+        for b in results:
+            if b.flag in ("above", "below") and not b.printed_flag and not b.needs_verification:
+                _mark_verify(
+                    b,
+                    "The report prints its own H/L flags, but none was printed "
+                    "for this row. Please check the range against your paper report.",
+                )
+
+    # Section-shift rule: if >= 2 rows in a section are marked Verify, any row with
+    # missing range or missing unit in that same section (e.g. Magnesium at end of shift) -> Verify.
+    shifted_counts: dict[str, int] = {}
+    for b in results:
+        sec = _section_bucket(b, (section_map or {}).get(id(b), "general"))
+        if b.needs_verification:
+            shifted_counts[sec] = shifted_counts.get(sec, 0) + 1
+
+    for b in results:
+        if b.needs_verification:
+            continue
+        sec = _section_bucket(b, (section_map or {}).get(id(b), "general"))
+        if shifted_counts.get(sec, 0) >= 2:
+            missing_range = b.flag == "unknown"
+            missing_unit = not b.unit and (b.matched_test_id not in _UNITLESS_TEST_IDS)
+            if missing_range or missing_unit:
+                _mark_verify(
+                    b,
+                    "Neighboring rows in this section had shifted units or ranges, "
+                    "so this missing range or unit should be verified against your paper report.",
+                )
+
+    return results
+
+
+def _row_match_key(item: ParsedBiomarker) -> str:
+    return item.matched_test_id or normalize_test_key(item.raw_name)
+
+
+def merge_dual_ocr_results(
+    primary_rows: list[ParsedBiomarker],
+    secondary_rows: list[ParsedBiomarker],
+) -> list[ParsedBiomarker]:
+    """Compare primary (Tesseract) and secondary (Vision) rows; mark disagreements Verify."""
+    sec_by_key = {_row_match_key(r): r for r in secondary_rows}
+    seen_keys: set[str] = set()
+    merged: list[ParsedBiomarker] = []
+
+    for t in primary_rows:
+        key = _row_match_key(t)
+        seen_keys.add(key)
+        v = sec_by_key.get(key)
+        if v is None:
+            _mark_verify(t, "Two OCR readers did not agree on this row (missing in second reader).")
+            merged.append(t)
+            continue
+
+        same_val = t.value == v.value
+        same_ref = (
+            t.reference_range.low == v.reference_range.low
+            and t.reference_range.high == v.reference_range.high
+        )
+        if not same_val or not same_ref:
+            _mark_verify(t, "Two OCR readers did not agree on this row's value or reference range.")
+            merged.append(t)
+            continue
+
+        t_unit = (t.unit or "").strip()
+        v_unit = (v.unit or "").strip()
+        if t_unit.lower() != v_unit.lower():
+            t_valid = bool(t_unit and _UNITS_HINT_RE.match(t_unit))
+            v_valid = bool(v_unit and _UNITS_HINT_RE.match(v_unit))
+            if v_valid and not t_valid:
+                t.unit = v.unit
+                needs_v, reason = check_biomarker_sanity(
+                    t.matched_test_id,
+                    t.value if t.value is not None else 0.0,
+                    t.unit,
+                    t.reference_range,
+                    computed_flag=t.flag if t.flag != "verify" else None,
+                    printed_flag=t.printed_flag,
+                )
+                if needs_v and reason:
+                    _mark_verify(t, reason)
+            elif t_valid and not v_valid:
+                pass
+            else:
+                _mark_verify(t, "Two OCR readers did not agree on this row's unit.")
+
+        merged.append(t)
+
+    for v in secondary_rows:
+        key = _row_match_key(v)
+        if key not in seen_keys:
+            _mark_verify(v, "Only one OCR reader detected this row—please verify against your paper report.")
+            merged.append(v)
+
+    return _apply_post_parse_checks(merged)
+
+
 def parse_lab_report(
     raw_text: str,
     alias_index: dict[str, CuratedTestInfo],
@@ -287,6 +413,8 @@ def parse_lab_report(
     """Parse structured lab rows from extracted report text without using an LLM."""
     results: list[ParsedBiomarker] = []
     seen_names: set[str] = set()
+    section_map: dict[int, str] = {}
+    current_section = "general"
     in_comments = False
 
     for raw_line in raw_text.splitlines():
@@ -296,9 +424,11 @@ def parse_lab_report(
         if re.match(r"^\s*comments?\s*:?\s*$", line, re.IGNORECASE):
             in_comments = True
             continue
+        if sec_m := _SECTION_HEADER_RE.match(line):
+            current_section = sec_m.group(1).lower()
+            in_comments = False
+            continue
         if in_comments:
-            if re.match(r"^(?:chemistry|coronary\s+risk\s+profile|complete\s+blood\s+count)\b", line, re.IGNORECASE):
-                in_comments = False
             continue
         if _HEADER_NOISE_RE.match(line) or _PII_LINE_RE.match(line):
             continue
@@ -343,19 +473,7 @@ def parse_lab_report(
             dedup_key = normalize_test_key(item.display_name)
             if dedup_key not in seen_names:
                 seen_names.add(dedup_key)
+                section_map[id(item)] = current_section
                 results.append(item)
 
-    # Cross-check: if this report prints its own H/L flags, an unflagged above/below row is suspicious.
-    uses_flags = any(b.printed_flag for b in results)
-    if uses_flags:
-        for b in results:
-            if b.flag in ("above", "below") and not b.printed_flag and not b.needs_verification:
-                b.flag = "verify"
-                b.needs_verification = True
-                b.range_position = None
-                b.verification_reason = (
-                    "The report prints its own H/L flags, but none was printed "
-                    "for this row. Please check the range against your paper report."
-                )
-
-    return results
+    return _apply_post_parse_checks(results, section_map=section_map)
