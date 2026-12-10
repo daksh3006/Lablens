@@ -1,0 +1,12 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+.ephemeral_uploads/
+.env
+.env.*
+!.env.example
+tmp_ocr.png
+.git/

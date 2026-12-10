@@ -34,7 +34,7 @@ class Settings(BaseSettings):
 
     # OCR
     ocr_provider: Literal["auto", "textract", "documentai", "groq_vision", "tesseract"] = "auto"
-    groq_vision_model: str = "meta-llama/llama-4-scout-17b-16e-instruct"
+    groq_vision_model: str = "qwen/qwen3.8-27b"
     aws_region: str = "ap-south-1"
     aws_access_key_id: str | None = None
     aws_secret_access_key: str | None = None
@@ -44,8 +44,8 @@ class Settings(BaseSettings):
 
     # Groq LLM
     groq_api_key: str | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
-    groq_guard_model: str = "llama-3.1-8b-instant"
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_guard_model: str = "openai/gpt-oss-20b"
     groq_timeout_seconds: float = 20.0
 
 

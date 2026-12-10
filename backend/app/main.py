@@ -28,12 +28,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+configured_origins = [
+    origin.strip().rstrip("/")
+    for origin in settings.frontend_origin.split(",")
+    if origin.strip()
+]
+
 cors_kwargs: dict = {
-    "allow_origins": [
-        settings.frontend_origin,
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    "allow_origins": list(
+        dict.fromkeys(
+            [
+                *configured_origins,
+                "http://localhost:3000",
+                "http://127.0.0.1:3000",
+            ]
+        )
+    ),
     "allow_credentials": False,
     "allow_methods": ["GET", "POST", "DELETE", "OPTIONS"],
     "allow_headers": ["Content-Type", "X-Session-Token"],

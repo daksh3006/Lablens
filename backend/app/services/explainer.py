@@ -3,7 +3,7 @@ import json
 from app.core.config import Settings
 from app.core.logging import logger
 from app.models.schemas import ExplanationOutput, ParsedBiomarker
-from app.services.guardrail import run_output_guardrail
+from app.services.guardrail import groq_json_kwargs, run_output_guardrail
 
 SUPPORTED_LANGUAGES: dict[str, str] = {
     "en": "English",
@@ -218,8 +218,9 @@ async def generate_hybrid_explanation(
         response = await client.chat.completions.create(
             model=settings.groq_model,
             temperature=0.2,
-            max_tokens=2200 if lang_code != "en" else 550,
+            max_tokens=2200 if lang_code != "en" else 900,
             response_format={"type": "json_object"},
+            **groq_json_kwargs(settings.groq_model),
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -306,8 +307,9 @@ async def translate_comparison_summary(
         resp = await client.chat.completions.create(
             model=settings.groq_model,
             temperature=0.1,
-            max_tokens=700,
+            max_tokens=1000,
             response_format={"type": "json_object"},
+            **groq_json_kwargs(settings.groq_model),
             messages=[
                 {
                     "role": "system",

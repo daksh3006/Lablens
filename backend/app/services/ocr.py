@@ -1,6 +1,7 @@
 import base64
 import io
 import os
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -154,10 +155,11 @@ def _find_tesseract_cmd() -> str | None:
 
 
 def _preprocess_for_ocr(img):
-    """Upscale low-res scans/photos using integer scaling and boost contrast for Tesseract."""
+    """Correct EXIF orientation, upscale low-res scans, and boost contrast for Tesseract."""
     from PIL import Image, ImageEnhance, ImageOps
 
-    gray = ImageOps.grayscale(img)
+    oriented = ImageOps.exif_transpose(img)
+    gray = ImageOps.grayscale(oriented)
     scale = 3 if gray.width < 1200 else (2 if gray.width < 1800 else 1)
     if scale > 1:
         gray = gray.resize(
@@ -168,10 +170,28 @@ def _preprocess_for_ocr(img):
     return gray
 
 
+def _encode_image_for_vision(img_bytes: bytes) -> tuple[str, str]:
+    """Normalize orientation, resize oversized images, and encode under Groq Vision size limits."""
+    from PIL import Image, ImageOps
+
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(img_bytes))).convert("RGB")
+    max_dim = 2000
+    if max(img.width, img.height) > max_dim:
+        img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    mime = "image/png"
+    if buf.tell() > 2_500_000:
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=88, optimize=True)
+        mime = "image/jpeg"
+    return mime, base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings) -> str:
     """Use Groq Vision strictly for verbatim lab table transcription (never range flagging)."""
     from groq import Groq
-    from PIL import Image
 
     client = Groq(
         api_key=settings.groq_api_key,
@@ -190,11 +210,7 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
 
     pages: list[str] = []
     for img_bytes in image_bytes_list:
-        # Convert to clean PNG bytes for consistent data URI encoding
-        img = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        mime, b64 = _encode_image_for_vision(img_bytes)
 
         resp = client.chat.completions.create(
             model=settings.groq_vision_model,
@@ -207,13 +223,14 @@ def _extract_with_groq_vision(image_bytes_list: list[bytes], settings: Settings)
                         {"type": "text", "text": prompt},
                         {
                             "type": "image_url",
-                            "image_url": {"url": f"data:image/png;base64,{b64}"},
+                            "image_url": {"url": f"data:{mime};base64,{b64}"},
                         },
                     ],
                 }
             ],
         )
         content = (resp.choices[0].message.content or "").strip()
+        content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
         if content:
             pages.append(content)
     return "\n".join(pages).strip()
@@ -293,12 +310,17 @@ def extract_report_text(
             text = _extract_with_groq_vision(images, settings)
             if text:
                 return OCRResult(text=text, engine_used="groq_vision_ocr", page_count=page_count)
+            logger.warning("Groq Vision OCR returned empty text; falling back if Tesseract is available")
         except Exception as exc:
             logger.warning("Groq Vision OCR failed (%s); falling back if Tesseract is available", type(exc).__name__)
-            if _find_tesseract_cmd():
-                text = _extract_with_tesseract(images)
-                return OCRResult(text=text, engine_used="tesseract_local", page_count=page_count)
-            raise
+            if not _find_tesseract_cmd():
+                raise
+        if _find_tesseract_cmd():
+            text = _extract_with_tesseract(images)
+            return OCRResult(text=text, engine_used="tesseract_local", page_count=page_count)
+        raise OCRUnavailableError(
+            "Groq Vision OCR returned no text and Tesseract is not installed."
+        )
     if provider == "tesseract":
         text = _extract_with_tesseract(images)
         return OCRResult(text=text, engine_used="tesseract_local", page_count=page_count)

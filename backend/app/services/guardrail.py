@@ -52,6 +52,13 @@ def check_deterministic_guardrail(text: str) -> GuardrailResult:
     return GuardrailResult(passed=len(reasons) == 0, reasons=reasons)
 
 
+def groq_json_kwargs(model_name: str) -> dict:
+    """Return extra_body settings required for Groq reasoning models in JSON mode."""
+    if "gpt-oss" in model_name.lower():
+        return {"extra_body": {"reasoning_format": "hidden", "reasoning_effort": "low"}}
+    return {}
+
+
 async def check_llm_guardrail(text: str, settings: Settings) -> GuardrailResult:
     """Second-stage lightweight Groq classifier checking clinical safety rules."""
     if not settings.groq_api_key:
@@ -77,8 +84,9 @@ async def check_llm_guardrail(text: str, settings: Settings) -> GuardrailResult:
         resp = await client.chat.completions.create(
             model=settings.groq_guard_model,
             temperature=0.0,
-            max_tokens=180,
+            max_tokens=400,
             response_format={"type": "json_object"},
+            **groq_json_kwargs(settings.groq_guard_model),
             messages=[
                 {
                     "role": "system",
