@@ -202,7 +202,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
                     </span>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-canvas/80 px-3.5 py-3">
+                  <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-3">
                     <div>
                       <div className="text-[10px] text-muted">
                         {result.older_label}
@@ -267,18 +267,18 @@ export function CompareStage({ language }: { language: LanguageCode }) {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="text-center">
-        <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+        <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
           {t.compareTitleStart}{" "}
-          <span className="font-serif italic font-normal text-sage-600">
+          <span className="bg-gradient-to-r from-emerald-300 to-teal-200 bg-clip-text font-serif italic font-normal text-transparent">
             {t.compareTitleAccent}
           </span>
         </h1>
-        <p className="mx-auto mt-3 max-w-xl text-sm text-muted sm:text-base">
+        <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
           {t.compareSubtitle}
         </p>
       </div>
 
-      <div className="rounded-3xl border border-black/[0.07] bg-white/88 p-6 shadow-soft backdrop-blur-md">
+      <div className="rounded-3xl border border-white/20 bg-white/95 p-6 shadow-soft backdrop-blur-md">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-ink">
             <GitCompareArrows className="h-4 w-4 text-sage-600" />
@@ -298,7 +298,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
 
         <div className="grid gap-5 md:grid-cols-2">
           {/* Earlier Report */}
-          <div className="space-y-3 rounded-2xl border border-black/[0.06] bg-canvas/60 p-4">
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/90 p-4">
             <input
               type="text"
               value={olderLabel}
@@ -326,7 +326,7 @@ export function CompareStage({ language }: { language: LanguageCode }) {
           </div>
 
           {/* Recent Report */}
-          <div className="space-y-3 rounded-2xl border border-black/[0.06] bg-canvas/60 p-4">
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/90 p-4">
             <input
               type="text"
               value={newerLabel}
